@@ -1,0 +1,2 @@
+PASS: Chromium OfflineAudioContext loop excludes first five seconds: {'samples': [0.25, 0.25, 0.25, 0.75, 0.25, 0.75, 0.25, 0.25], 'loopStart': 5, 'loopEnd': 37}
+PASS: Chromium HTMLAudioElement preview restarts at selected position: [0.5, 0.5, 0.5]

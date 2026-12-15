@@ -1,0 +1,23 @@
+services:
+  frps:
+    image: ghcr.io/fatedier/frps:v0.72.0
+    command: ["-c", "/etc/frp/frps.toml"]
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./frps.toml:/etc/frp/frps.toml:ro
+      - ./server_token:/etc/frp/server_token:ro
+  caddy:
+    image: caddy:2
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      WG_DOMAIN: ${WG_DOMAIN:?Set WG_DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:

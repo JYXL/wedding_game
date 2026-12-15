@@ -1,0 +1,35 @@
+{
+  "mode": "money",
+  "participants": 300,
+  "seconds": 30,
+  "swipeRequests": 2359,
+  "closedAtDeadline": 248,
+  "acceptedNotes": 6328,
+  "totalAwards": 3,
+  "topScores": [
+    40,
+    40,
+    35
+  ],
+  "metrics": {
+    "join": {
+      "requests": 300,
+      "p50_ms": 2140.2,
+      "p95_ms": 3753,
+      "max_ms": 4034.9
+    },
+    "poll": {
+      "requests": 2246,
+      "p50_ms": 3491.2,
+      "p95_ms": 4940.4,
+      "max_ms": 6664.8
+    },
+    "swipe": {
+      "requests": 2359,
+      "p50_ms": 3586.2,
+      "p95_ms": 4911.8,
+      "max_ms": 6169.7
+    }
+  },
+  "note": "Local synthetic HTTP load, not physical swipes, Wi-Fi or public network guarantee."
+}

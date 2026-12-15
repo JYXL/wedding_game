@@ -1,0 +1,17 @@
+.env
+/data/
+/node_modules/
+miniprogram/project.private.config.json
+*.log
+
+/reports/
+
+/music_library/
+/scripts/music-config.ps1
+/music-netease.json
+/music-qq.json
+/tools/
+/deploy/frp/server_token
+/deploy/frp/.env
+
+/.env.linux

@@ -1,0 +1,4 @@
+[
+  {"id":"track-01","title":"Example song","artist":"Example artist","url":"MUSIC_URL_TRACK_01"},
+  {"id":"track-02","title":"Another song","artist":"Example artist","available":false}
+]

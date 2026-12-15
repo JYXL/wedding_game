@@ -1,0 +1,14 @@
+# Caddy terminates WSS on the same host. Never expose these ports publicly.
+bindAddr = "127.0.0.1"
+bindPort = 7000
+proxyBindAddr = "127.0.0.1"
+allowPorts = [{ single = 16001 }]
+maxPortsPerClient = 1
+auth.method = "token"
+auth.tokenSource.type = "file"
+auth.tokenSource.file.path = "/etc/frp/server_token"
+auth.additionalScopes = ["HeartBeats", "NewWorkConns"]
+# WSS is already terminated by Caddy; inner TLS force would reject it.
+transport.tls.force = false
+log.to = "console"
+log.level = "info"

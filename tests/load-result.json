@@ -1,0 +1,55 @@
+{
+  "participants": 300,
+  "mode": "emoji",
+  "rounds": 5,
+  "totalAwards": 15,
+  "distinctWinningPeople": 3,
+  "roundResults": [
+    {
+      "round": 1,
+      "WINNER": 3,
+      "CORRECT": 297
+    },
+    {
+      "round": 2,
+      "WINNER": 3,
+      "CORRECT": 297
+    },
+    {
+      "round": 3,
+      "WINNER": 3,
+      "CORRECT": 297
+    },
+    {
+      "round": 4,
+      "WINNER": 3,
+      "CORRECT": 297
+    },
+    {
+      "round": 5,
+      "WINNER": 3,
+      "CORRECT": 297
+    }
+  ],
+  "metrics": {
+    "join": {
+      "requests": 300,
+      "p50_ms": 2465,
+      "p95_ms": 4184.2,
+      "max_ms": 4339
+    },
+    "poll": {
+      "requests": 12864,
+      "p50_ms": 83.2,
+      "p95_ms": 2910.8,
+      "max_ms": 11900.6
+    },
+    "answer": {
+      "requests": 1500,
+      "p50_ms": 2344.3,
+      "p95_ms": 8790.9,
+      "max_ms": 11818.7
+    }
+  },
+  "note": "Local HTTP synthetic test; not a WeChat or public-network capacity guarantee."
+}

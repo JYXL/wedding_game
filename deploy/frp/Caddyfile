@@ -1,0 +1,12 @@
+{
+    admin off
+    email {$ACME_EMAIL}
+}
+{$WG_DOMAIN} {
+    handle /~!frp {
+        reverse_proxy 127.0.0.1:7000
+    }
+    handle {
+        reverse_proxy 127.0.0.1:16001
+    }
+}

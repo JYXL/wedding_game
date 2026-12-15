@@ -1,0 +1,45 @@
+{
+  "participants": 300,
+  "mode": "music",
+  "rounds": 3,
+  "totalAwards": 9,
+  "distinctWinningPeople": 3,
+  "roundResults": [
+    {
+      "round": 1,
+      "WINNER": 3,
+      "CLOSED": 297
+    },
+    {
+      "round": 2,
+      "WINNER": 3,
+      "CLOSED": 297
+    },
+    {
+      "round": 3,
+      "WINNER": 3,
+      "CLOSED": 297
+    }
+  ],
+  "metrics": {
+    "join": {
+      "requests": 300,
+      "p50_ms": 2549.4,
+      "p95_ms": 3612.2,
+      "max_ms": 3736.2
+    },
+    "poll": {
+      "requests": 1470,
+      "p50_ms": 475.5,
+      "p95_ms": 1631.6,
+      "max_ms": 3374.2
+    },
+    "answer": {
+      "requests": 900,
+      "p50_ms": 612.5,
+      "p95_ms": 1423.2,
+      "max_ms": 1666.7
+    }
+  },
+  "note": "Local HTTP synthetic test; not a WeChat or public-network capacity guarantee."
+}
