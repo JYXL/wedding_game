@@ -12,6 +12,7 @@ const port=Number(env.WG_PORT||3000), gatewayPort=Number(env.WG_GATEWAY_PORT||30
 const mode=env.WG_TUNNEL_MODE||'quick', dir=resolve(env.WG_DATA_DIR||'data/local');
 const direct=mode==='direct', publicPort=Number(env.WG_PUBLIC_PORT||3000);
 const frp=mode==='frp';
+const gatewayBind=env.WG_GATEWAY_BIND||(direct?'0.0.0.0':'127.0.0.1');
 let gateway,backend,tunnel,frpSupervisor,frpMonitor,stopping=false,exitCode=0;
 async function stop(code=0){if(stopping)return;stopping=true;exitCode=code;
   frpMonitor?.abort();
@@ -32,7 +33,7 @@ async function main(){
     if(!Number.isInteger(publicPort)||publicPort<1||publicPort>65535)throw Error('Invalid public port');
     if(!env.WG_PUBLIC_IP)console.log('Detecting public IPv4 via IPIP and fallback providers ...');
     const ip=env.WG_PUBLIC_IP?publicIPv4(env.WG_PUBLIC_IP):await detectPublicIP();
-    origin=publicOrigin(`http://${ip}:${publicPort}`);
+    origin=publicOrigin(env.WG_PUBLIC_ORIGIN||`http://${ip}:${publicPort}`);
     console.log('Public IPv4: '+ip+' (detection does not prove inbound reachability)');
   }
   let instance,configPath;
@@ -48,7 +49,7 @@ async function main(){
   }
   await mkdir(dir,{recursive:true});const file=join(dir,'admin-token.txt');let key;
   try{key=(await readFile(file,'utf8')).trim()}catch(e){if(e.code!=='ENOENT')throw e;key=randomBytes(32).toString('hex');await writeFile(file,key+'\n',{flag:'wx',mode:0o600})}if(key.length<32)throw Error('Invalid existing admin-token.txt');
-  gateway=createGateway({port,adminToken:key,instance});await new Promise((ok,fail)=>{gateway.once('error',fail);gateway.listen(gatewayPort,direct?'0.0.0.0':'127.0.0.1',ok)});
+  gateway=createGateway({port,adminToken:key,instance,adminPublic:env.WG_ADMIN_PUBLIC==='1',adminRequireHttps:true});await new Promise((ok,fail)=>{gateway.once('error',fail);gateway.listen(gatewayPort,gatewayBind,ok)});
   if(mode==='quick'){
     tunnel=child(env.WG_CLOUDFLARED||'cloudflared',['tunnel','--url',`http://127.0.0.1:${gatewayPort}`],{stdio:['ignore','pipe','pipe'],windowsHide:true,env:{...env,TUNNEL_TOKEN:''}});
     origin=await new Promise((ok,fail)=>{let all='';const timeout=setTimeout(()=>fail(Error('No quick tunnel URL after 90 seconds; check outbound network and cloudflared config')),90000);function data(chunk){const t=chunk.toString();process.stderr.write(t);all=(all+t).slice(-16000);const m=all.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com\b/i);if(m){clearTimeout(timeout);ok(publicOrigin(m[0]));}}tunnel.stdout.on('data',data);tunnel.stderr.on('data',data);});
@@ -65,13 +66,13 @@ async function main(){
   await waitHealth(`http://127.0.0.1:${port}/health`,origin,20000);
   const checkOrigin=(direct||frp)?`http://127.0.0.1:${gatewayPort}`:origin;
   await waitHealth(checkOrigin+'/health',origin,(direct||frp)?20000:90000);
-  const blocked=await fetch(checkOrigin+'/admin',{signal:AbortSignal.timeout(10000),redirect:'manual'});if(blocked.status!==403)throw Error('Participant gateway admin route did not return 403');
+  const blocked=await fetch(checkOrigin+'/admin',{signal:AbortSignal.timeout(10000),redirect:'manual'});const expectedAdminStatus=env.WG_ADMIN_PUBLIC==='1'?426:403;if(blocked.status!==expectedAdminStatus)throw Error(`Gateway admin exposure check failed: expected ${expectedAdminStatus}, got ${blocked.status}`);if(env.WG_ADMIN_PUBLIC==='1'){const secureAdmin=await fetch(checkOrigin+'/admin',{headers:{'X-Forwarded-Proto':'https'},signal:AbortSignal.timeout(10000),redirect:'manual'});if(secureAdmin.status!==200)throw Error('HTTPS-proxy admin route verification failed');}
   if(frp){
     console.log('\nLocal gateway verified: '+checkOrigin+'\nFixed public HTTPS origin (awaiting verification): '+origin+'\nNo inbound ports or router mapping needed on Windows.');
     frpSupervisor=superviseFrpc(env.WG_FRPC,['-c',configPath]);
     frpMonitor=new AbortController();void monitorFrp(origin,instance,frpMonitor.signal);
   }else if(direct){
-    if(env.WG_DIRECT_PUBLIC==='1')console.log('\nLocal gateway verified: '+checkOrigin+'\nLinux public HTTP origin (NOT externally verified): '+origin+'\nGateway listener: 0.0.0.0:'+gatewayPort+'\nBackend listener: 127.0.0.1:'+port+' (admin is not public).');
+    if(env.WG_DIRECT_PUBLIC==='1')console.log('\nLocal gateway verified: '+checkOrigin+'\nLinux public origin (NOT externally verified): '+origin+'\nGateway listener: '+gatewayBind+':'+gatewayPort+'\nBackend listener: 127.0.0.1:'+port+'\nRemote admin: '+(env.WG_ADMIN_PUBLIC==='1'?(origin.startsWith('https://')?origin+'/admin':'HTTPS domain required; configure Caddy before remote admin'):'disabled')+'\nAdmin APIs require a valid bearer key and HTTPS.');
     else console.log('\nLocal gateway verified: '+checkOrigin+'\nPublic HTTP origin (NOT externally verified): '+origin+'\nRouter TCP mapping: WAN '+publicPort+' -> PC LAN IP:'+gatewayPort+' (never '+port+')\nTest '+origin+'/health from a phone with Wi-Fi OFF. Public IP NAT loopback may not work.');
   }else console.log('\nPublic HTTPS verified: '+origin);
   const adminInfo=env.WG_HIDE_ADMIN_KEY==='1'?'Admin key file (read locally; do not share): '+file:'Admin key (keep private): '+key;

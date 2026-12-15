@@ -1,20 +1,70 @@
 import http from 'node:http';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
-// Fail closed: only browser participant assets and actions are exposed.
+// Participant routes remain deliberately small. Admin routes are separately
+// classified and require both a strong bearer token and HTTPS via a trusted
+// local reverse proxy (Caddy), so the token is never sent over plain HTTP.
 const assets = new Set(['/play','/health','/style.css','/app.js','/money.js','/money-audio.js','/music-admin.js','/money-bgm-admin.js','/audio/cash.mp3']);
+const activity = id => `/api/activity/${id}`;
+const activityId = '[a-f0-9]{16}';
+
 export function publicRoute(method, path) {
   if (method === 'GET' && assets.has(path)) return true;
-  if (method === 'GET' && /^\/api\/activity\/[a-f0-9]{16}\/(?:state|image\/[a-f0-9]{24})$/.test(path)) return true;
-  return method === 'POST' && /^\/api\/activity\/[a-f0-9]{16}\/(?:join|answer|swipe)$/.test(path);
+  if (method === 'GET' && new RegExp(`^${activity(activityId)}/(?:state|image/[a-f0-9]{24})$`).test(path)) return true;
+  return method === 'POST' && new RegExp(`^${activity(activityId)}/(?:join|answer|swipe)$`).test(path);
 }
-export function createGateway({port, adminToken, instance}) {
+
+export function adminRoute(method, path) {
+  if (method === 'GET' && path === '/admin') return 'ui';
+  if (path.startsWith('/api/admin/')) return 'api';
+  if (method === 'GET' && path === '/audio/money-bgm.mp3') return 'api';
+  if (method === 'GET' && new RegExp(`^${activity(activityId)}/(?:music|qr|winners)$`).test(path)) return 'api';
+  if (method === 'POST' && new RegExp(`^${activity(activityId)}/control/[a-z-]+$`).test(path)) return 'api';
+  return false;
+}
+
+function digest(value) {
+  return createHash('sha256').update(String(value ?? '')).digest();
+}
+function secureEqual(a, b) {
+  return timingSafeEqual(digest(a), digest(b));
+}
+function loopback(address) {
+  return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
+}
+function secureViaTrustedProxy(req) {
+  // Never trust X-Forwarded-Proto from an internet client. Caddy runs on the
+  // same host and connects to this gateway through loopback.
+  return Boolean(req.socket.encrypted) || (loopback(req.socket.remoteAddress) && String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https');
+}
+
+export function createGateway({port, adminToken, instance, adminPublic = false, adminRequireHttps = true}) {
   const agent = new http.Agent({keepAlive:true, maxSockets:256, maxFreeSockets:32});
   const server = http.createServer((req,res)=>{
-    function reject(status,error){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify({error}));}
+    function reject(status,error,extra={}){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...extra});res.end(JSON.stringify({error}));}
     // Disallow ambiguous paths, encoded path components, absolute-form requests.
     const raw=req.url||'', path=raw.split('?')[0];
-    if(!path.startsWith('/')||path.includes('%')||path.includes('\\')||!publicRoute(req.method,path))return reject(403,'Public participant access only');
-    if(req.headers.authorization === 'Bearer '+adminToken)return reject(403,'Admin credentials are not accepted on public routes');
+    if(!path.startsWith('/')||path.includes('%')||path.includes('\\'))return reject(403,'Public participant access only');
+
+    const adminKind=adminRoute(req.method,path);
+    const authorization=String(req.headers.authorization||'');
+    const adminCredential=Boolean(adminToken) && secureEqual(authorization,`Bearer ${adminToken}`);
+    const adminState=req.method==='GET' && new RegExp(`^${activity(activityId)}/state$`).test(path) && adminCredential;
+
+    if(adminKind || adminState){
+      if(!adminPublic)return reject(403,'Remote admin access is disabled');
+      if(adminRequireHttps && !secureViaTrustedProxy(req))return reject(426,'Remote admin access requires HTTPS. Configure Caddy and use the HTTPS domain.');
+      if(adminKind==='api' || adminState){
+        if(!adminCredential)return reject(401,'Admin authentication required');
+      }
+    }else if(!publicRoute(req.method,path)){
+      return reject(403,'Public participant access only');
+    }else if(adminCredential){
+      // Do not let the administrator credential leak into participant-only
+      // endpoints. The state endpoint is the only shared route that accepts it.
+      return reject(403,'Admin credentials are not accepted on participant routes');
+    }
+
     const headers={host:`127.0.0.1:${port}`};
     for(const k of ['authorization','content-type','content-length','accept','accept-encoding'])if(req.headers[k]!==undefined)headers[k]=req.headers[k];
     const upstream=http.request({hostname:'127.0.0.1',port,path:raw,method:req.method,headers,agent,timeout:15000},r=>{

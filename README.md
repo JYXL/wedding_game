@@ -6,7 +6,7 @@
 
 ## Linux standalone deployment (V2.2)
 
-The project can now run directly on Linux as a systemd service. See [LINUX-DEPLOY.md](LINUX-DEPLOY.md). The default public participant gateway is `0.0.0.0:3000`; the game/admin backend is loopback-only at `127.0.0.1:3001`. The installer opens TCP 3000-3010 in UFW/firewalld where available. Startup detects the Linux public IPv4 address using IPIP first and fallback providers, then generates the QR origin `http://PUBLIC_IP:3000`. This is direct HTTP and does not prove inbound reachability; configure cloud security groups and use HTTPS for a formal event. The existing Windows + FRP V2.2 deployment remains supported.
+The project can now run directly on Linux as a systemd service. See [LINUX-DEPLOY.md](LINUX-DEPLOY.md). In raw-IP mode the participant gateway listens on `0.0.0.0:3000`; after configuring an HTTPS domain it binds to `127.0.0.1:3000` behind Caddy. The game/admin backend is always loopback-only at `127.0.0.1:3001`. The installer opens TCP 3000-3010 in UFW/firewalld where available. Startup detects the Linux public IPv4 address using IPIP first and fallback providers. Without `WG_PUBLIC_ORIGIN`, it generates `http://PUBLIC_IP:3000`; after configuring Caddy remote admin, it uses the HTTPS domain from `WG_PUBLIC_ORIGIN`. IP detection does not prove inbound reachability; configure cloud security groups and use HTTPS for a formal event. The existing Windows + FRP V2.2 deployment remains supported.
 
 Linux quick start (Ubuntu/Debian with sudo):
 
@@ -327,3 +327,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\prepare-victory.ps
 ## V2.2 — Fixed public HTTPS entry (FRP)
 
 For a Windows laptop that changes Wi-Fi, use [FRP deployment guide](FRP-DEPLOY.md). The game stays on Windows and the stable DNS name points to a Linux public relay. The relay uses Caddy HTTPS and FRP WSS on TCP 443; FRPS internal ports are loopback-only. Run `scripts/start-frp.ps1 -Domain YOUR_HOSTNAME -InstallFrpc` once, then double-click `start-frp.cmd`. Default `data/public-test`; use `-DataDir data/local` if that was your previous database. Do not expose 3000/3001. Network outages do not terminate the local game, but can interrupt guest requests and rounds continue. The previous public-IP and Cloudflare launchers remain separate options.
+
+
+## V2.2 Linux: remote admin access
+
+The Linux deployment can expose the host admin page from outside the local network without exposing the backend port. Remote admin is enabled by default at the gateway but is HTTPS-only. Configure a DNS A record pointing to the Linux server, allow TCP 80/443 in the cloud security group, then run:
+
+```bash
+sudo bash scripts/configure-admin-https.sh games.example.com
+```
+
+This installs/configures Caddy, reverse-proxies HTTPS to `127.0.0.1:3000`, sets `WG_PUBLIC_ORIGIN=https://games.example.com`, and restarts Wedding Games. In HTTPS-domain mode the gateway automatically binds to loopback, leaving Caddy as the only public web entry. Open `https://games.example.com/admin` and enter the bearer key from `data/linux-public/admin-token.txt` (adjust the path if `WG_DATA_DIR` differs). Admin APIs, activity controls, winner export, music management and private audio require the admin key and HTTPS. Plain HTTP admin requests return 426; spoofed `X-Forwarded-Proto` from non-loopback clients is not trusted. The backend remains on `127.0.0.1:3001`; `/screen` is not exposed by this setting.
+
+Set `WG_ADMIN_PUBLIC=0` in `.env.linux` and restart `sudo systemctl restart wedding-games` to disable remote admin. SSH port forwarding remains an alternative. See `LINUX-DEPLOY.md` and `REMOTE-ADMIN.md` for the complete setup and firewall requirements.

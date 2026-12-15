@@ -13,6 +13,11 @@ if [[ -f "$ROOT/.env.linux" ]]; then
 fi
 
 PUBLIC_IP="${WG_PUBLIC_IP:-${PUBLIC_IP:-}}"
+PUBLIC_ORIGIN="${WG_PUBLIC_ORIGIN:-}"
+ADMIN_PUBLIC="${WG_ADMIN_PUBLIC:-1}"
+ADMIN_REQUIRE_HTTPS="${WG_ADMIN_REQUIRE_HTTPS:-1}"
+if [[ "$ADMIN_REQUIRE_HTTPS" != "1" ]]; then echo 'Remote admin requires HTTPS; WG_ADMIN_REQUIRE_HTTPS cannot be disabled.' >&2; exit 2; fi
+if [[ "$PUBLIC_ORIGIN" == https://* ]]; then GATEWAY_BIND="127.0.0.1"; else GATEWAY_BIND="0.0.0.0"; fi
 PUBLIC_PORT="${WG_PUBLIC_PORT:-3000}"
 BACKEND_PORT="${WG_BACKEND_PORT:-3001}"
 DATA_DIR="${WG_DATA_DIR:-data/linux-public}"
@@ -29,7 +34,8 @@ Options:
   --foreground           Accepted for systemd compatibility
   -h, --help             Show this help
 
-The public gateway listens on 0.0.0.0:PUBLIC_PORT. The game server listens
+The gateway listens on 0.0.0.0:PUBLIC_PORT for raw-IP mode, and on 127.0.0.1
+when WG_PUBLIC_ORIGIN is HTTPS (Caddy front door). The game server always listens
 only on 127.0.0.1:BACKEND_PORT. Firewall range 3000-3010/tcp is configured
 by install-linux.sh when UFW or firewalld is available.
 USAGE
@@ -94,13 +100,17 @@ export WG_PORT="$BACKEND_PORT"
 export WG_GATEWAY_PORT="$PUBLIC_PORT"
 export WG_PUBLIC_PORT="$PUBLIC_PORT"
 export WG_PUBLIC_IP="$PUBLIC_IP"
+export WG_PUBLIC_ORIGIN="$PUBLIC_ORIGIN"
+export WG_ADMIN_PUBLIC="$ADMIN_PUBLIC"
+export WG_ADMIN_REQUIRE_HTTPS="$ADMIN_REQUIRE_HTTPS"
+export WG_GATEWAY_BIND="$GATEWAY_BIND"
 export WG_DATA_DIR="$DATA_DIR"
-unset PUBLIC_ORIGIN || true
-
 printf '\nLinux public IPv4: %s\n' "$PUBLIC_IP"
-printf 'Public participant URL: http://%s:%s\n' "$PUBLIC_IP" "$PUBLIC_PORT"
-printf 'Public gateway bind: 0.0.0.0:%s\n' "$PUBLIC_PORT"
+if [[ -n "$PUBLIC_ORIGIN" ]]; then printf 'Public participant URL: %s\n' "$PUBLIC_ORIGIN"; else printf 'Public participant URL: http://%s:%s\n' "$PUBLIC_IP" "$PUBLIC_PORT"; fi
+printf 'Public gateway bind: %s:%s\n' "$GATEWAY_BIND" "$PUBLIC_PORT"
 printf 'Private game/admin bind: 127.0.0.1:%s\n' "$BACKEND_PORT"
+printf 'Remote admin routes: %s (HTTPS + admin token required)\n' "$ADMIN_PUBLIC"
+if [[ "$PUBLIC_ORIGIN" == https://* ]]; then printf 'Remote admin URL: %s/admin\n' "$PUBLIC_ORIGIN"; else printf 'Remote admin: configure HTTPS domain with scripts/configure-admin-https.sh DOMAIN\n'; fi
 printf 'Data directory: %s\n' "$DATA_DIR"
 printf '\nIMPORTANT: IP detection does not prove inbound reachability. Check cloud security group, router/NAT and firewall. HTTP is unencrypted; use HTTPS for real guest data.\n\n'
 

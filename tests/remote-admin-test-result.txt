@@ -1,0 +1,440 @@
+===== tests/store.test.js =====
+TAP version 13
+# (node:13353) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: 12 wedding clues, 5 random distinct fill-in questions, 3 awards and unlimited wins
+ok 1 - 12 wedding clues, 5 random distinct fill-in questions, 3 awards and unlimited wins
+  ---
+  duration_ms: 21.363869
+  type: 'test'
+  ...
+# Subtest: top three, idempotency, same person once per round, same three can win all five rounds, independent claim
+ok 2 - top three, idempotency, same person once per round, same three can win all five rounds, independent claim
+  ---
+  duration_ms: 46.627614
+  type: 'test'
+  ...
+# Subtest: unlimited time and wrong attempts, rate limiting and normalized correct answer
+ok 3 - unlimited time and wrong attempts, rate limiting and normalized correct answer
+  ---
+  duration_ms: 9.792057
+  type: 'test'
+  ...
+# Subtest: capacity, duplicate join, isolation, consent, deletion
+ok 4 - capacity, duplicate join, isolation, consent, deletion
+  ---
+  duration_ms: 5.849105
+  type: 'test'
+  ...
+# Subtest: manual reveal with fewer than 3 winners
+ok 5 - manual reveal with fewer than 3 winners
+  ---
+  duration_ms: 6.440606
+  type: 'test'
+  ...
+# Subtest: legacy database winner migration and claim survives reopen
+ok 6 - legacy database winner migration and claim survives reopen
+  ---
+  duration_ms: 116.818136
+  type: 'test'
+  ...
+# Subtest: nickname uniqueness, same identity rejoin, no avatar, fixed title and prize, public counts hidden
+ok 7 - nickname uniqueness, same identity rejoin, no avatar, fixed title and prize, public counts hidden
+  ---
+  duration_ms: 14.284627
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 551.227366
+===== tests/local.test.js =====
+TAP version 13
+# Subtest: local QR validation
+ok 1 - local QR validation
+  ---
+  duration_ms: 70.048476
+  type: 'test'
+  ...
+# Subtest: local server offline QR, access control, browser identity, and persistence
+ok 2 - local server offline QR, access control, browser identity, and persistence
+  ---
+  duration_ms: 2348.435657
+  type: 'test'
+  ...
+# Subtest: money background serves fallback or configured local MP3 on host
+ok 3 - money background serves fallback or configured local MP3 on host
+  ---
+  duration_ms: 2368.282281
+  type: 'test'
+  ...
+# Subtest: admin imports local BGM, toggles shared setting, persists and resets without exposing filename in public state
+ok 4 - admin imports local BGM, toggles shared setting, persists and resets without exposing filename in public state
+  ---
+  duration_ms: 2250.356207
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7314.335776
+===== tests/music.test.js =====
+TAP version 13
+# (node:13461) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: music library draws three distinct songs, independent game rules, hides all unrevealed metadata
+ok 1 - music library draws three distinct songs, independent game rules, hides all unrevealed metadata
+  ---
+  duration_ms: 23.340986
+  type: 'test'
+  ...
+# Subtest: music closes on third correct, wrong attempts unlimited, repeat winners across all three songs
+ok 2 - music closes on third correct, wrong attempts unlimited, repeat winners across all three songs
+  ---
+  duration_ms: 19.507339
+  type: 'test'
+  ...
+# Subtest: music ended event, server duration fallback, host stop and stale event isolation
+ok 3 - music ended event, server duration fallback, host stop and stale event isolation
+  ---
+  duration_ms: 13.137679
+  type: 'test'
+  ...
+# Subtest: resource validation and minimum songs, private local files, safe env aliases
+ok 4 - resource validation and minimum songs, private local files, safe env aliases
+  ---
+  duration_ms: 42.836837
+  type: 'test'
+  ...
+# Subtest: music HTTP upload, resolve, protected audio, state and ended endpoint
+ok 5 - music HTTP upload, resolve, protected audio, state and ended endpoint
+  ---
+  duration_ms: 1478.381707
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1760.696858
+===== tests/music-search.test.js =====
+TAP version 13
+# (node:13498) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: configured catalog searches title and optional artist, hides URLs and separates providers
+ok 1 - configured catalog searches title and optional artist, hides URLs and separates providers
+  ---
+  duration_ms: 28.051784
+  type: 'test'
+  ...
+# Subtest: search distinguishes not configured, malformed catalog, missing song and unavailable rights
+ok 2 - search distinguishes not configured, malformed catalog, missing song and unavailable rights
+  ---
+  duration_ms: 20.427524
+  type: 'test'
+  ...
+# Subtest: authorized HTTPS search adapter contract, server-side token, resolve-by-ID, and upstream failure
+ok 3 - authorized HTTPS search adapter contract, server-side token, resolve-by-ID, and upstream failure
+  ---
+  duration_ms: 4.37922
+  type: 'test'
+  ...
+# Subtest: new songs accept only three platforms, require catalog selection, and ignore aliases
+ok 4 - new songs accept only three platforms, require catalog selection, and ignore aliases
+  ---
+  duration_ms: 3.134854
+  type: 'test'
+  ...
+# Subtest: admin HTML removes old fields and conditionally hides online or local sections
+ok 5 - admin HTML removes old fields and conditionally hides online or local sections
+  ---
+  duration_ms: 1.293029
+  type: 'test'
+  ...
+# Subtest: HTTP search authentication, selection, resolution, metadata validation and legacy resource compatibility
+ok 6 - HTTP search authentication, selection, resolution, metadata validation and legacy resource compatibility
+  ---
+  duration_ms: 1080.733419
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1510.478346
+===== tests/money.test.js =====
+TAP version 13
+# (node:13530) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: money configuration, countdown, server time, request replay and rate budget
+ok 1 - money configuration, countdown, server time, request replay and rate budget
+  ---
+  duration_ms: 24.628515
+  type: 'test'
+  ...
+# Subtest: highest scores win, ties use earliest time reaching final score, repeat wins and idempotent settlement
+ok 2 - highest scores win, ties use earliest time reaching final score, repeat wins and idempotent settlement
+  ---
+  duration_ms: 18.741304
+  type: 'test'
+  ...
+# Subtest: manual stop awards only positive scores; cancel during countdown awards nobody
+ok 3 - manual stop awards only positive scores; cancel during countdown awards nobody
+  ---
+  duration_ms: 3.738564
+  type: 'test'
+  ...
+# Subtest: money scores and awards survive restart, no zero-score winners
+ok 4 - money scores and awards survive restart, no zero-score winners
+  ---
+  duration_ms: 121.235658
+  type: 'test'
+  ...
+# Subtest: new money activity defaults to 45 seconds and three rounds, explicit overrides still work
+ok 5 - new money activity defaults to 45 seconds and three rounds, explicit overrides still work
+  ---
+  duration_ms: 1.751309
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 352.459934
+===== tests/money-audio.test.js =====
+TAP version 13
+# (node:13551) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: READY / 3 / 2 / 1 countdown boundaries and 4-second server preparation
+ok 1 - READY / 3 / 2 / 1 countdown boundaries and 4-second server preparation
+  ---
+  duration_ms: 22.370482
+  type: 'test'
+  ...
+# Subtest: clock interpolates without poll, prevents same-round backward jumps, resets for a new round
+ok 2 - clock interpolates without poll, prevents same-round backward jumps, resets for a new round
+  ---
+  duration_ms: 0.557009
+  type: 'test'
+  ...
+# Subtest: screen voices once per cue, music only while active, stops on deadline or host stop; player has no screen audio
+ok 3 - screen voices once per cue, music only while active, stops on deadline or host stop; player has no screen audio
+  ---
+  duration_ms: 1.166889
+  type: 'test'
+  ...
+# Subtest: offline voice, music and cash assets are present; mini-program cash audio matches web
+ok 4 - offline voice, music and cash assets are present; mini-program cash audio matches web
+  ---
+  duration_ms: 2.031722
+  type: 'test'
+  ...
+# Subtest: autoplay block retries on a page gesture without changing host setting
+ok 5 - autoplay block retries on a page gesture without changing host setting
+  ---
+  duration_ms: 0.440424
+  type: 'test'
+  ...
+# Subtest: unified host mute stops countdown and BGM; enables again and sets start offset
+ok 6 - unified host mute stops countdown and BGM; enables again and sets start offset
+  ---
+  duration_ms: 0.432221
+  type: 'test'
+  ...
+# Subtest: audio starts at selected offset and loops only the selected tail
+ok 7 - audio starts at selected offset and loops only the selected tail
+  ---
+  duration_ms: 0.681127
+  type: 'test'
+  ...
+# Subtest: admin contains one master sound switch outside upload, screen contains no audio toggle
+ok 8 - admin contains one master sound switch outside upload, screen contains no audio toggle
+  ---
+  duration_ms: 0.647706
+  type: 'test'
+  ...
+# Subtest: 5s loop bounds remain fixed and no invalid offset falls back to intro
+ok 9 - 5s loop bounds remain fixed and no invalid offset falls back to intro
+  ---
+  duration_ms: 0.449457
+  type: 'test'
+  ...
+# Subtest: admin preview restarts at selected 5s on every ended event
+ok 10 - admin preview restarts at selected 5s on every ended event
+  ---
+  duration_ms: 23.953979
+  type: 'test'
+  ...
+# Subtest: each screen playback begins at selected segment start even after polling delay
+ok 11 - each screen playback begins at selected segment start even after polling delay
+  ---
+  duration_ms: 3.292822
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 210.100302
+===== tests/public-gateway.test.js =====
+TAP version 13
+# Subtest: participant allowlist rejects privileged and ambiguous routes
+ok 1 - participant allowlist rejects privileged and ambiguous routes
+  ---
+  duration_ms: 6.306373
+  type: 'test'
+  ...
+# Subtest: gateway integration: public QR, 300 guests, participant auth, and admin isolation
+ok 2 - gateway integration: public QR, 300 guests, participant auth, and admin isolation
+  ---
+  duration_ms: 4196.494928
+  type: 'test'
+  ...
+# Subtest: remote admin is exposed only through trusted HTTPS proxy and valid admin token
+ok 3 - remote admin is exposed only through trusted HTTPS proxy and valid admin token
+  ---
+  duration_ms: 408.889546
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4965.467202
+===== tests/public-direct.test.js =====
+TAP version 13
+# Subtest: IPIP Chinese response parses public IPv4 and rejects ambiguous or reserved addresses
+ok 1 - IPIP Chinese response parses public IPv4 and rejects ambiguous or reserved addresses
+  ---
+  duration_ms: 4.980305
+  type: 'test'
+  ...
+# Subtest: IP lookup uses curl with bounded timeout; empty or failed output gives manual override hint
+ok 2 - IP lookup uses curl with bounded timeout; empty or failed output gives manual override hint
+  ---
+  duration_ms: 2.235098
+  type: 'test'
+  ...
+# Subtest: direct launcher: manual public IP, QR, isolated admin, external listener and shutdown
+ok 3 - direct launcher: manual public IP, QR, isolated admin, external listener and shutdown
+  ---
+  duration_ms: 1567.208644
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1741.757759
+===== tests/frp.test.js =====
+TAP version 13
+# Subtest: FRP uses fixed DNS, WSS 443, verified system CAs, loopback only and a token file
+ok 1 - FRP uses fixed DNS, WSS 443, verified system CAs, loopback only and a token file
+  ---
+  duration_ms: 34.778859
+  type: 'test'
+  ...
+# Subtest: supervisor restarts an exited FRPC without terminating caller and stops its child
+ok 2 - supervisor restarts an exited FRPC without terminating caller and stops its child
+  ---
+  duration_ms: 143.942927
+  type: 'test'
+  ...
+# Subtest: public health verifies this exact instance and requires admin 403
+ok 3 - public health verifies this exact instance and requires admin 403
+  ---
+  duration_ms: 53.822407
+  type: 'test'
+  ...
+# Subtest: public monitoring reports offline, recovered and offline without throwing or stopping game
+ok 4 - public monitoring reports offline, recovered and offline without throwing or stopping game
+  ---
+  duration_ms: 17.79795
+  type: 'test'
+  ...
+# Subtest: FRP launcher survives failing client, fixed QR and scores state remain local, both ports loopback
+ok 5 - FRP launcher survives failing client, fixed QR and scores state remain local, both ports loopback
+  ---
+  duration_ms: 4288.117246
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4722.731528
+===== tests/linux-deploy.test.js =====
+TAP version 13
+# Subtest: Linux public IP detection tries IPIP first then fallback endpoints
+ok 1 - Linux public IP detection tries IPIP first then fallback endpoints
+  ---
+  duration_ms: 7.833914
+  type: 'test'
+  ...
+# Subtest: Linux scripts pass bash syntax validation and document the requested firewall range
+ok 2 - Linux scripts pass bash syntax validation and document the requested firewall range
+  ---
+  duration_ms: 227.106402
+  type: 'test'
+  ...
+# Subtest: Linux launcher uses public gateway on port range, loopback backend, fixed QR and admin isolation
+ok 3 - Linux launcher uses public gateway on port range, loopback backend, fixed QR and admin isolation
+  ---
+  duration_ms: 2429.610438
+  type: 'test'
+  ...
+# Subtest: Linux HTTPS domain mode binds gateway to loopback so Caddy is the only public entry
+ok 4 - Linux HTTPS domain mode binds gateway to loopback so Caddy is the only public entry
+  ---
+  duration_ms: 1887.541147
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4905.751668
+
+TOTAL: 53 tests passed across 10 test files; 0 failures.

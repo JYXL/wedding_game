@@ -205,3 +205,26 @@ V1.7 独立 30 秒压测：300 人，15,257 个计分请求、9,490 个状态轮
 - Installer adds TCP 3000-3010 firewall rules when UFW or firewalld is available and installs a systemd service. Cloud security-group rules still need to be configured separately.
 - Startup auto-detects public IPv4 using IPIP first, then fallback providers; `WG_PUBLIC_IP` or `--public-ip` can override detection.
 - Public IP detection is not proof of inbound reachability. Actual systemd installation, UFW/firewalld changes, cloud security-group rules, NAT, ISP policy, HTTPS and WeChat client behavior require host-level acceptance.
+
+
+## V2.2 Linux remote-admin HTTPS extension
+
+- Full Node.js automated suite: **52/52 passed** after the remote-admin change.
+- Admin UI and admin APIs are separately classified by the public gateway. Remote admin requires `WG_ADMIN_PUBLIC=1`, a valid bearer token for privileged API routes, and HTTPS.
+- HTTPS is trusted only when the request arrives from loopback (the local Caddy reverse proxy) with `X-Forwarded-Proto: https`; direct public HTTP and forwarded-header spoofing from non-loopback peers are rejected.
+- Admin routes covered: `/admin`, `/api/admin/*`, activity `music`, `qr`, `winners`, `control/*`, and admin-authenticated activity `state`; `/screen` remains blocked.
+- Added `scripts/configure-admin-https.sh` and `deploy/linux/Caddyfile.example`. Caddy terminates TLS and proxies to the participant gateway on `127.0.0.1:3000`; backend/admin service remains on `127.0.0.1:3001`.
+- `WG_PUBLIC_ORIGIN=https://<domain>` is persisted and used for QR generation. Firewall/security group must allow TCP 80/443 for Caddy certificate issuance and HTTPS, in addition to the existing TCP 3000-3010 application range.
+- Tests cover missing/wrong token, HTTP rejection, HTTPS proxy acceptance, admin API forwarding, participant route compatibility, and `/screen` isolation.
+- Real DNS, ACME certificate issuance, public internet admin login, and browser/WeChat access remain host-level acceptance items; they were not exercised in this build environment.
+
+
+## V2.2 Linux remote-admin HTTPS extension (final)
+
+- Full automated suite: **53/53 passed** using `npm test` with serial test-file execution to avoid shared-port collisions in the Linux integration tests.
+- Remote admin UI and API routes require `WG_ADMIN_PUBLIC=1`, a valid 64-hex bearer key (32+ characters minimum), and HTTPS. Plain HTTP admin requests return 426.
+- HTTPS forwarding is trusted only from loopback peers carrying `X-Forwarded-Proto: https`; direct internet clients cannot bypass this by spoofing the header.
+- When `WG_PUBLIC_ORIGIN=https://<domain>` is configured, the Linux gateway binds to `127.0.0.1:3000`; Caddy is the only public web entry on TCP 80/443. The backend remains on `127.0.0.1:3001`.
+- `scripts/configure-admin-https.sh` configures Caddy, persists the HTTPS origin for QR generation, and opens host firewall TCP 80/443 when UFW/firewalld is available. Cloud security-group rules and public DNS are manual prerequisites.
+- Tests cover admin login page, missing/wrong key, HTTP rejection, HTTPS proxy access, admin API and activity-control forwarding, participant-route compatibility, `/screen` isolation, and loopback-only gateway bind in HTTPS-domain mode.
+- Actual DNS resolution, Caddy package installation, ACME certificate issuance, external admin login, WeChat access, and public 300-person load remain target-server acceptance items.
