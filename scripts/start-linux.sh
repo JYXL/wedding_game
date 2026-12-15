@@ -64,7 +64,8 @@ if [[ "$(uname -s)" != Linux ]]; then echo 'This launcher is for Linux.' >&2; ex
 if ! command -v node >/dev/null 2>&1; then echo 'Node.js >=22.13 is required. Run scripts/install-linux.sh --install-node or install Node.js 24 LTS.' >&2; exit 1; fi
 if ! node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=13)?0:1)'; then echo "Node.js $(node --version) is too old; require >=22.13. Install Node.js 24 LTS." >&2; exit 1; fi
 if ! command -v curl >/dev/null 2>&1; then echo 'curl is required for public IPv4 detection. Install curl or set WG_PUBLIC_IP.' >&2; exit 1; fi
-if [[ "$ADMIN_REQUIRE_HTTPS" != "1" ]]; then echo 'Remote admin requires HTTPS; WG_ADMIN_REQUIRE_HTTPS cannot be disabled.' >&2; exit 2; fi
+if [[ "$ADMIN_REQUIRE_HTTPS" != "0" && "$ADMIN_REQUIRE_HTTPS" != "1" ]]; then echo 'WG_ADMIN_REQUIRE_HTTPS must be 0 or 1.' >&2; exit 2; fi
+if [[ "$ADMIN_PUBLIC" == "1" && "$ADMIN_REQUIRE_HTTPS" == "0" ]]; then echo 'WARNING: remote admin is enabled over plain HTTP. The bearer token is sent without encryption; use only on a trusted network.' >&2; fi
 
 valid_port() { [[ "$1" =~ ^[0-9]+$ ]] && ((10#$1 >= 3000 && 10#$1 <= 3010)); }
 valid_port "$PUBLIC_PORT" || { echo 'Public port must be within 3000-3010.' >&2; exit 2; }
@@ -87,11 +88,15 @@ fi
 
 # A public-IP HTTPS certificate is bound to one exact IP. If the WAN address
 # changes, rerun configure-admin-ip.sh so Caddy and the QR origin are updated.
-if [[ "$PUBLIC_ORIGIN" =~ ^https://([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)(:[0-9]+)?$ ]]; then
+if [[ "$PUBLIC_ORIGIN" =~ ^https?://([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)(:[0-9]+)?$ ]]; then
   ORIGIN_IP="${BASH_REMATCH[1]}"
   if [[ "$ORIGIN_IP" != "$PUBLIC_IP" ]]; then
-    echo "Configured HTTPS certificate IP ($ORIGIN_IP) differs from detected public IP ($PUBLIC_IP)." >&2
-    echo 'Run: sudo bash scripts/configure-admin-ip.sh' >&2
+    echo "Configured public origin IP ($ORIGIN_IP) differs from detected public IP ($PUBLIC_IP)." >&2
+    if [[ "$PUBLIC_ORIGIN" == https://* ]]; then
+      echo 'Run: sudo bash scripts/configure-admin-ip.sh' >&2
+    else
+      echo 'Run: sudo bash scripts/configure-admin-http.sh' >&2
+    fi
     exit 2
   fi
 fi
@@ -125,7 +130,16 @@ printf 'Public front-door port: %s\n' "$PUBLIC_PORT"
 printf 'Gateway listener: %s:%s\n' "$GATEWAY_BIND" "$GATEWAY_PORT"
 printf 'Backend/admin listener: 127.0.0.1:%s\n' "$BACKEND_PORT"
 printf 'Remote admin: %s\n' "$ADMIN_PUBLIC"
-if [[ "$HTTPS_FRONTEND" -eq 1 ]]; then printf 'Remote admin URL: %s/admin\n' "$PUBLIC_ORIGIN"; else printf 'Remote admin: configure IP HTTPS with scripts/configure-admin-ip.sh or domain HTTPS with scripts/configure-admin-https.sh\n'; fi
+if [[ "$ADMIN_PUBLIC" == "1" ]]; then
+  if [[ "$ADMIN_REQUIRE_HTTPS" == "1" && "$HTTPS_FRONTEND" -eq 0 ]]; then
+    printf 'Remote admin: blocked on raw HTTP. Run configure-admin-http.sh to explicitly enable HTTP, or configure HTTPS.\n'
+  elif [[ -n "$PUBLIC_ORIGIN" ]]; then
+    printf 'Remote admin URL: %s/admin\n' "$PUBLIC_ORIGIN"
+  else
+    printf 'Remote admin URL will use detected IP: http://%s:%s/admin\n' "$PUBLIC_IP" "$PUBLIC_PORT"
+  fi
+  if [[ "$ADMIN_REQUIRE_HTTPS" == "0" ]]; then printf 'WARNING: HTTP admin is unencrypted; protect the network and admin token.\n'; fi
+else printf 'Remote admin: disabled\n'; fi
 printf 'Data directory: %s\n' "$DATA_DIR"
-printf '\nIMPORTANT: IP detection does not prove inbound reachability. HTTP is unencrypted; use HTTPS for real guest data.\n\n'
+printf '\nIMPORTANT: IP detection does not prove inbound reachability. Plain HTTP exposes traffic and bearer tokens to network interception. Use only on a trusted network; HTTPS is strongly recommended for public internet use.\n\n'
 exec node scripts/tunnel-launcher.js

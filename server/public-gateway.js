@@ -2,8 +2,9 @@ import http from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 // Participant routes remain deliberately small. Admin routes are separately
-// classified and require both a strong bearer token and HTTPS via a trusted
-// local reverse proxy (Caddy), so the token is never sent over plain HTTP.
+// classified and require a strong bearer token. HTTPS is enforced by default;
+// an explicit HTTP deployment can disable that check, but bearer tokens then
+// travel in cleartext and must only be used on trusted networks.
 const assets = new Set(['/play','/health','/style.css','/app.js','/money.js','/money-audio.js','/music-admin.js','/money-bgm-admin.js','/audio/cash.mp3']);
 const activity = id => `/api/activity/${id}`;
 const activityId = '[a-f0-9]{16}';

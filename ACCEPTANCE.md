@@ -1,4 +1,4 @@
-# Wedding Games V2.2.2 验收摘要
+# Wedding Games V2.2.3 验收摘要
 
 - 全量自动化测试：56/56 PASS（Node.js 22.16.0）。
 - 新增 IP HTTPS 管理后台：公网 IPv4 + TCP 3000，无需 DNS 域名。
@@ -242,7 +242,7 @@ V1.7 独立 30 秒压测：300 人，15,257 个计分请求、9,490 个状态轮
 - Actual DNS resolution, Caddy package installation, ACME certificate issuance, external admin login, WeChat access, and public 300-person load remain target-server acceptance items.
 
 
-## V2.2.2 Linux IP-based remote admin
+## V2.2.3 Linux IP-based remote admin
 
 - `scripts/configure-admin-ip.sh` shell syntax: PASS
 - Public IP detection via IPIP-first helper: PASS (unit/mocked)
@@ -256,7 +256,7 @@ V1.7 独立 30 秒压测：300 人，15,257 个计分请求、9,490 个状态轮
 - Real Let's Encrypt issuance, public TCP 80/3000 reachability and external browser login: pending target-server validation.
 
 
-## V2.2.2 test summary
+## V2.2.3 test summary
 
 - Full automated suite: 56 tests passed, 0 failed.
 - IP HTTPS configuration script: Bash syntax and static Caddyfile policy checks passed.
@@ -265,3 +265,15 @@ V1.7 独立 30 秒压测：300 人，15,257 个计分请求、9,490 个状态轮
 - QR origin uses `https://<public-ip>:3000`.
 - IP mismatch fails closed and instructs the operator to reconfigure the IP certificate.
 - Actual Let's Encrypt issuance, Caddy service operation, cloud security group reachability, and external browser login remain pending on the target Linux server.
+
+
+## V2.2.3 HTTP remote admin
+
+- Added `scripts/configure-admin-http.sh` for public IPv4 + TCP 3000 without a domain or certificate.
+- Gateway allows `/admin` UI over HTTP only when explicitly configured with `WG_ADMIN_REQUIRE_HTTPS=0`; admin API still requires the bearer token.
+- Backend remains loopback-only at 127.0.0.1:3001.
+- HTTP bearer token is cleartext; this mode is not recommended for untrusted/public Wi-Fi.
+- Added tests for HTTP admin access, token enforcement, public participant join, screen isolation, and public IP mismatch.
+
+
+Automated test suite result for V2.2.3: 59 tests passed, 0 failed. Real external reachability and a live Linux systemd/Caddy configuration remain deployment-time checks.

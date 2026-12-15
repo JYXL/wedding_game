@@ -1,6 +1,6 @@
 {
   "name": "wedding-games",
-  "version": "2.2.2",
+  "version": "2.2.3",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env server/index.js",
-    "test": "node --test --test-concurrency=1 tests/store.test.js tests/local.test.js tests/music.test.js tests/music-search.test.js tests/money.test.js tests/money-audio.test.js tests/public-gateway.test.js tests/public-direct.test.js tests/frp.test.js tests/linux-deploy.test.js tests/admin-ip-https.test.js",
+    "test": "node --test --test-concurrency=1 tests/store.test.js tests/local.test.js tests/music.test.js tests/music-search.test.js tests/money.test.js tests/money-audio.test.js tests/public-gateway.test.js tests/public-direct.test.js tests/frp.test.js tests/linux-deploy.test.js tests/admin-ip-https.test.js tests/admin-ip-http.test.js",
     "load": "node tests/load.js",
     "load:music": "node tests/load.js 300 --music",
     "load:money": "node tests/money-load.js 300",

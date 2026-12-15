@@ -1,8 +1,26 @@
+# Remote admin over plain HTTP (public IP + port)
+
+If you want to avoid domain names and HTTPS certificates, configure the Linux gateway for HTTP:
+
+```bash
+sudo bash scripts/configure-admin-http.sh
+# or provide the public IPv4 explicitly
+sudo bash scripts/configure-admin-http.sh 203.0.113.10
+```
+
+Open inbound TCP 3000 in the cloud security group. The resulting admin URL is `http://PUBLIC_IP:3000/admin`; participant URLs use the same origin. The gateway listens on `0.0.0.0:3000`, while the application/backend remains bound to `127.0.0.1:3001`. Admin APIs continue to require the generated bearer token.
+
+**Important:** HTTP does not encrypt the bearer token or other traffic. Anyone able to observe or modify the network path may steal the token and take over the admin console. Use only on a trusted network, preferably for temporary testing. HTTPS is recommended for real public events.
+
+The HTTP switch script stops and disables the project Caddy service because it must release the public port. Do not use it if that Caddy instance hosts unrelated sites.
+
+---
+
 # Linux 远程管理员后台：公网 IP + 端口（无需域名）
 
-V2.2.2 支持直接使用公网 IPv4 + 端口访问后台，不需要购买或配置域名。为保护管理员密钥，正式远程管理使用 HTTPS IP 证书，不提供公网明文 HTTP 管理模式。
+V2.2.3 支持两种模式：HTTP 直接访问（无需证书，但不加密）以及 HTTPS IP 证书访问。优先使用 HTTPS；HTTP 仅适合可信网络或临时测试。
 
-## 1. 一键配置
+## 1. HTTPS 一键配置（推荐）
 
 在 Linux 项目根目录执行：
 
@@ -18,7 +36,7 @@ sudo bash scripts/configure-admin-ip.sh 203.0.113.10
 
 将示例替换为服务器实际公网 IPv4。
 
-## 2. 访问地址
+## 2. HTTPS 访问地址
 
 ```text
 https://<公网IPv4>:3000/admin
@@ -32,7 +50,7 @@ https://<公网IPv4>:3000/play
 
 不需要 DNS A 记录，也不需要域名。
 
-## 3. 证书和网络要求
+## 3. 证书和网络要求（HTTPS 模式）
 
 - 使用 Caddy 2.11.1+ 和 Let's Encrypt IP-address certificate。
 - 配置 `shortlived` ACME profile；证书有效期约 160 小时，Caddy 自动续期。
@@ -40,7 +58,7 @@ https://<公网IPv4>:3000/play
 - HTTPS 应用入口为 TCP 3000。云安全组和主机防火墙需要开放 TCP 80、3000。
 - 服务器必须拥有可入站访问的公网 IPv4。IPIP 查询成功不代表入站端口可达。CGNAT、上游 NAT 或运营商封锁会导致验证失败。
 
-## 4. 端口隔离
+## 4. 端口隔离（HTTPS 模式）
 
 | 端口 | 绑定 | 用途 |
 |---|---|---|
@@ -51,7 +69,7 @@ https://<公网IPv4>:3000/play
 
 外部客户端不能直接连接 3001 或 3002。虽然安装脚本按项目要求在防火墙开放 TCP 3000–3010，但内部服务仍然绑定 loopback，不会因为防火墙规则而暴露。
 
-## 5. 管理员登录
+## 5. 管理员登录（HTTPS 模式）
 
 1. 打开 `https://<公网IPv4>:3000/admin`。
 2. 在 Linux 服务器通过 SSH 读取管理员密钥：
@@ -66,7 +84,7 @@ sudo cat /opt/wedding-games/data/linux-public/admin-token.txt
 
 所有 `/api/admin/*`、活动控制、获奖记录、曲库管理、背景音乐管理均要求正确的 `Authorization: Bearer` 密钥和 HTTPS。`/screen` 不会自动暴露。
 
-## 6. 公网 IP 变化
+## 6. 公网 IP 变化（HTTPS 模式）
 
 证书和 URL 都绑定当前公网 IP。如果使用自动检测模式，启动时会检测当前公网 IP；如果 IP 已变化，启动脚本会拒绝使用旧证书 URL。此时重新运行：
 
@@ -76,7 +94,7 @@ sudo bash scripts/configure-admin-ip.sh
 
 启动脚本会自动检测公网 IP；如果发现配置的证书 IP 与当前公网 IP 不一致，会拒绝启动并提示重新配置，避免生成失效二维码。
 
-## 7. 域名可选
+## 7. 域名可选（HTTPS 模式）
 
 如果以后需要固定域名，可继续使用：
 

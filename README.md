@@ -1,12 +1,12 @@
 > **公网扫码补丁**：不同 Wi-Fi / 4G / 5G 用户可使用 HTTPS 隧道入场。请先阅读 [PUBLIC-TUNNEL.md](PUBLIC-TUNNEL.md)。原局域网启动方法不变。
 
-# Wedding Games V2.2.2 · Windows + Linux Deployment Guide
+# Wedding Games V2.2.3 · Windows + Linux Deployment Guide
 
 面向 300 人婚礼/年会抢答。支持 Windows 本地部署，以及 Linux systemd 公网部署；宾客通过手机浏览器扫码答题。无需云服务器、域名、Docker、微信 AppID 或 npm 外部依赖。Node.js 22.13+（建议 24 LTS）内置 HTTP/SQLite。此版保留 V1.0 微信小程序源码，但默认纯局域网入口是网页二维码，不是微信小程序码。
 
 ## Linux standalone deployment (V2.2)
 
-The project can now run directly on Linux as a systemd service. See [LINUX-DEPLOY.md](LINUX-DEPLOY.md). In raw-IP mode the participant gateway listens on `0.0.0.0:3000`; after configuring HTTPS (domain or public IP) it binds to `127.0.0.1:3002` behind Caddy. The game/admin backend is always loopback-only at `127.0.0.1:3001`. The installer opens TCP 3000-3010 in UFW/firewalld where available. Startup detects the Linux public IPv4 address using IPIP first and fallback providers. Without `WG_PUBLIC_ORIGIN`, it generates `http://PUBLIC_IP:3000`; after configuring Caddy remote admin, it uses the HTTPS domain or IP origin from `WG_PUBLIC_ORIGIN`. For no-domain IP admin run `sudo bash scripts/configure-admin-ip.sh`; the URL is `https://PUBLIC_IP:3000/admin` and TCP 80 is required for ACME HTTP-01. IP detection does not prove inbound reachability; configure cloud security groups and use HTTPS for a formal event. The existing Windows + FRP V2.2 deployment remains supported.
+The project can run directly on Linux as a systemd service. See [LINUX-DEPLOY.md](LINUX-DEPLOY.md). In raw HTTP/IP mode the participant gateway and remote admin UI share `0.0.0.0:3000`; the game/admin backend remains loopback-only at `127.0.0.1:3001`. To enable remote admin over plain HTTP by public IP, run `sudo bash scripts/configure-admin-http.sh` (or pass a public IPv4). The URL becomes `http://PUBLIC_IP:3000/admin`; admin APIs still require the 32+ character bearer token, but HTTP does not encrypt it. Use this only on a trusted network; HTTPS remains strongly recommended for public/untrusted networks. Optional HTTPS domain/IP modes remain available through `configure-admin-https.sh` and `configure-admin-ip.sh`. The installer opens TCP 3000-3010 in UFW/firewalld where available. Startup detects Linux public IPv4 using IPIP first and fallback providers; IP detection does not prove inbound reachability. The existing Windows + FRP V2.2 deployment remains supported.
 
 Linux quick start (Ubuntu/Debian with sudo):
 
@@ -331,13 +331,16 @@ For a Windows laptop that changes Wi-Fi, use [FRP deployment guide](FRP-DEPLOY.m
 
 ## V2.2 Linux: remote admin access
 
-The Linux deployment can expose the host admin page from outside the local network without exposing the backend port. Remote admin is enabled by default at the gateway but is HTTPS-only. Configure a DNS A record pointing to the Linux server, allow TCP 80/443 in the cloud security group, then run:
+For no-domain HTTP access by public IP and port, run `sudo bash scripts/configure-admin-http.sh`; the URL is `http://PUBLIC_IP:3000/admin`. This mode is unencrypted: bearer tokens and all traffic can be intercepted. Use only on trusted networks. See `LINUX-DEPLOY.md` for details.
+
+
+The Linux deployment can expose the host admin page from outside the local network without exposing the backend port. For encrypted access, configure a DNS A record pointing to the Linux server, allow TCP 80/443 in the cloud security group, then run:
 
 ```bash
 sudo bash scripts/configure-admin-https.sh games.example.com
 ```
 
-This installs/configures Caddy, reverse-proxies HTTPS to `127.0.0.1:3002`, sets `WG_PUBLIC_ORIGIN=https://games.example.com`, and restarts Wedding Games. In HTTPS mode the gateway automatically binds to loopback, leaving Caddy as the only public web entry. You can also avoid a domain entirely with `sudo bash scripts/configure-admin-ip.sh`; it issues a short-lived public IP certificate and serves `https://PUBLIC_IP:3000/admin`. Open `https://games.example.com/admin` and enter the bearer key from `data/linux-public/admin-token.txt` (adjust the path if `WG_DATA_DIR` differs). Admin APIs, activity controls, winner export, music management and private audio require the admin key and HTTPS. Plain HTTP admin requests return 426; spoofed `X-Forwarded-Proto` from non-loopback clients is not trusted. The backend remains on `127.0.0.1:3001`; `/screen` is not exposed by this setting.
+This installs/configures Caddy, reverse-proxies HTTPS to `127.0.0.1:3002`, sets `WG_PUBLIC_ORIGIN=https://games.example.com`, and restarts Wedding Games. In HTTPS mode the gateway automatically binds to loopback, leaving Caddy as the only public web entry. You can also avoid a domain entirely with `sudo bash scripts/configure-admin-ip.sh`; it issues a short-lived public IP certificate and serves `https://PUBLIC_IP:3000/admin`. Open `https://games.example.com/admin` and enter the bearer key from `data/linux-public/admin-token.txt` (adjust the path if `WG_DATA_DIR` differs). In HTTPS mode, admin APIs, activity controls, winner export, music management and private audio require the admin key and HTTPS. Plain HTTP admin requests return 426; spoofed `X-Forwarded-Proto` from non-loopback clients is not trusted. The backend remains on `127.0.0.1:3001`; `/screen` is not exposed by this setting.
 
 Set `WG_ADMIN_PUBLIC=0` in `.env.linux` and restart `sudo systemctl restart wedding-games` to disable remote admin. SSH port forwarding remains an alternative. See `LINUX-DEPLOY.md` and `REMOTE-ADMIN.md` for the complete setup and firewall requirements.
 
@@ -361,3 +364,7 @@ sudo bash scripts/configure-admin-ip.sh
 云安全组/主机防火墙需要允许 TCP 80 和 3000。Let's Encrypt IP 证书有效期约 160 小时，由 Caddy 自动续期。公网 IP 变化后重新运行 `sudo bash scripts/configure-admin-ip.sh`，更新证书和访问地址。若不想用 IP，也可继续使用 `sudo bash scripts/configure-admin-https.sh games.example.com`。
 
 注意：公网 IP 必须可入站访问，且 HTTP-01 验证期间 TCP 80 必须从公网可达。IP 查询成功并不代表端口转发或运营商入站策略可用。
+
+## Remote admin over plain HTTP (IP + port)
+
+Run `sudo bash scripts/configure-admin-http.sh` to detect the public IPv4 and expose the admin UI at `http://PUBLIC_IP:3000/admin`. Open inbound TCP 3000 in the cloud security group. Admin APIs still require the bearer token, but HTTP does not encrypt it; use only on a trusted network. HTTPS remains recommended for untrusted/public networks.

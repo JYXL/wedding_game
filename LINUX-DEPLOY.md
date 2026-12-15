@@ -1,4 +1,4 @@
-# Wedding Games V2.2 - Linux standalone deployment
+# Wedding Games V2.2.3 - Linux standalone deployment
 
 This is an additional Linux deployment mode. The original Windows scripts and the V2.2 FRP relay/client deployment remain available.
 
@@ -22,9 +22,9 @@ The default public URL is `http://<detected-public-ip>:3000`.
 | TCP 443 | Caddy public listener (domain mode) | Domain HTTPS and remote admin |
 | TCP 3003-3010 | No default listener | Reserved for future services; firewall range is opened as requested |
 
-The gateway forwards an explicit participant allowlist. When `WG_PUBLIC_ORIGIN` is HTTPS (domain or IP), the gateway automatically binds to loopback on port 3002, so Caddy becomes the only public web entry. In no-domain IP mode, Caddy listens on TCP 3000 and the admin URL is `https://<public-ip>:3000/admin`. Remote admin can be enabled separately through HTTPS: `/admin` and admin APIs are accepted only behind the trusted local Caddy reverse proxy, and every admin API requires the 32+ character bearer key. Plain HTTP admin requests are rejected. `/screen`, unrelated private routes and the backend port remain blocked. The backend stays on loopback; do not change its bind to `0.0.0.0`.
+The gateway forwards an explicit participant allowlist. In raw HTTP/IP mode, the gateway listens on `0.0.0.0:3000`; run `sudo bash scripts/configure-admin-http.sh` to enable `/admin` over HTTP. Admin APIs still require the 32+ character bearer key, but HTTP does not encrypt it. In HTTPS mode (domain or IP), Caddy is the public entry and the gateway binds to loopback on port 3002; plain HTTP admin requests are rejected. `/screen`, unrelated private routes and the backend port remain blocked. The backend stays on loopback; do not change its bind to `0.0.0.0`.
 
-The installer adds TCP 3000-3010 rules to UFW or firewalld when available. It does not enable an inactive firewall automatically. You must also allow TCP 3000-3010 in the cloud provider security group/network ACL. For no-domain IP HTTPS mode, additionally allow TCP 80 for ACME HTTP-01 validation; `configure-admin-ip.sh` adds host firewall rules for 80 and 3000 when possible. For domain HTTPS mode, allow TCP 80/443 and use `configure-admin-https.sh`.
+The installer adds TCP 3000-3010 rules to UFW or firewalld when available. It does not enable an inactive firewall automatically. You must also allow the selected public entry port in the cloud provider security group/network ACL. Raw HTTP mode needs inbound TCP 3000 only. IP HTTPS mode additionally needs TCP 80 for ACME HTTP-01; domain HTTPS mode needs TCP 80/443.
 
 ## 1. Extract the project
 
@@ -116,7 +116,7 @@ Press Ctrl+C to stop it. The systemd service restarts after an unexpected proces
 
 ## 5. Remote host admin over public IP + port (no domain required)
 
-The recommended no-domain option uses a publicly trusted Let's Encrypt IP-address certificate. Caddy 2.11.1 or newer is required; the installer uses the official Caddy repository and requests the `shortlived` ACME profile. IP certificates are valid for about 160 hours and Caddy renews them automatically.
+For HTTP without a domain or certificate, see the [plain HTTP instructions](#remote-admin-over-plain-http-public-ip--port) below. For encrypted access, the recommended no-domain option uses a publicly trusted Let's Encrypt IP-address certificate. Caddy 2.11.1 or newer is required; the installer uses the official Caddy repository and requests the `shortlived` ACME profile. IP certificates are valid for about 160 hours and Caddy renews them automatically.
 
 Run as root through sudo from the project directory:
 
@@ -146,7 +146,7 @@ sudo bash scripts/configure-admin-https.sh games.example.com
 
 This uses Caddy on TCP 443, with the gateway on `127.0.0.1:3002` and backend on `127.0.0.1:3001`. Open TCP 80 and 443 in the cloud security group. Access `https://games.example.com/admin`.
 
-### Admin security
+### Admin security (HTTPS mode)
 
 - `/admin` is served only through HTTPS.
 - All `/api/admin/*`, activity controls, winners, QR generation, song management and private music endpoints require the 32+ character admin bearer key.
@@ -171,7 +171,8 @@ To use another database/data directory, edit `.env.linux`:
 WG_DATA_DIR=data/linux-public
 WG_ADMIN_PUBLIC=1
 WG_ADMIN_REQUIRE_HTTPS=1
-# Set by configure-admin-ip.sh or configure-admin-https.sh.
+# Set WG_ADMIN_REQUIRE_HTTPS=0 only when explicitly enabling plain HTTP with configure-admin-http.sh.
+# Set by configure-admin-ip.sh, configure-admin-https.sh or configure-admin-http.sh.
 # WG_PUBLIC_ORIGIN=https://PUBLIC_IP:3000
 # WG_GATEWAY_PORT=3002
 ```
@@ -226,3 +227,25 @@ bash scripts/uninstall-linux.sh
 ```
 
 This removes the systemd unit but preserves project files, database, music and firewall rules. Remove the firewall rules manually if they are no longer needed.
+
+## Remote admin over plain HTTP (public IP + port)
+
+If you explicitly want HTTP instead of HTTPS and do not want to configure a domain or certificate, run:
+
+```bash
+sudo bash scripts/configure-admin-http.sh
+```
+
+The script detects the public IPv4 using IPIP first (with fallbacks), writes `WG_PUBLIC_ORIGIN=http://PUBLIC_IP:3000`, enables remote admin, sets `WG_ADMIN_REQUIRE_HTTPS=0`, binds the participant/admin gateway to `0.0.0.0:3000`, and keeps the game/admin backend on `127.0.0.1:3001`. It stops and disables the project Caddy service so Caddy no longer occupies port 3000. Do not run this switch script on a host where the same Caddy instance serves unrelated websites.
+
+You may pass the public IP manually if IP detection is unavailable:
+
+```bash
+sudo bash scripts/configure-admin-http.sh 203.0.113.10
+```
+
+Open inbound TCP 3000 in the cloud security group. UFW/firewalld is updated when available. Then use `http://PUBLIC_IP:3000/admin` from another network. The admin page shell is public, but admin API calls require the generated bearer token from `WG_DATA_DIR/admin-token.txt`.
+
+**Security warning:** HTTP is unencrypted. The bearer token, admin actions, participant data, and game traffic can be intercepted or modified by someone on the network path. Token authentication does not replace TLS. Use this only on a trusted/private network or temporary testing network; HTTPS is strongly recommended for a public internet event. If the token may have been exposed, rotate it before use.
+
+To switch back to HTTPS, use `configure-admin-ip.sh` or `configure-admin-https.sh` as documented below.
