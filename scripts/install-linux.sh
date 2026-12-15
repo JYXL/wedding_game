@@ -69,8 +69,9 @@ WG_BACKEND_PORT=3001
 WG_DATA_DIR=data/linux-public
 WG_ADMIN_PUBLIC=1
 WG_ADMIN_REQUIRE_HTTPS=1
-# Set WG_PUBLIC_ORIGIN after configuring Caddy for remote admin over HTTPS.
-# WG_PUBLIC_ORIGIN=https://games.example.com
+# For no-domain remote admin: sudo bash scripts/configure-admin-ip.sh
+# For domain remote admin: sudo bash scripts/configure-admin-https.sh games.example.com
+# These scripts set WG_PUBLIC_ORIGIN and WG_GATEWAY_PORT=3002.
 # Set this only if automatic external IPv4 detection is unavailable.
 # WG_PUBLIC_IP=203.0.113.10
 # Optional music settings can be added here, for example MUSIC_DIR=/srv/wedding-games/music.

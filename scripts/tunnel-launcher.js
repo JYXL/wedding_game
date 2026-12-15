@@ -72,7 +72,7 @@ async function main(){
     frpSupervisor=superviseFrpc(env.WG_FRPC,['-c',configPath]);
     frpMonitor=new AbortController();void monitorFrp(origin,instance,frpMonitor.signal);
   }else if(direct){
-    if(env.WG_DIRECT_PUBLIC==='1')console.log('\nLocal gateway verified: '+checkOrigin+'\nLinux public origin (NOT externally verified): '+origin+'\nGateway listener: '+gatewayBind+':'+gatewayPort+'\nBackend listener: 127.0.0.1:'+port+'\nRemote admin: '+(env.WG_ADMIN_PUBLIC==='1'?(origin.startsWith('https://')?origin+'/admin':'HTTPS domain required; configure Caddy before remote admin'):'disabled')+'\nAdmin APIs require a valid bearer key and HTTPS.');
+    if(env.WG_DIRECT_PUBLIC==='1')console.log('\nLocal gateway verified: '+checkOrigin+'\nLinux public origin (NOT externally verified): '+origin+'\nGateway listener: '+gatewayBind+':'+gatewayPort+'\nBackend listener: 127.0.0.1:'+port+'\nRemote admin: '+(env.WG_ADMIN_PUBLIC==='1'?(origin.startsWith('https://')?origin+'/admin':'HTTPS required; run configure-admin-ip.sh or configure-admin-https.sh'):'disabled')+'\nAdmin APIs require a valid bearer key and HTTPS.');
     else console.log('\nLocal gateway verified: '+checkOrigin+'\nPublic HTTP origin (NOT externally verified): '+origin+'\nRouter TCP mapping: WAN '+publicPort+' -> PC LAN IP:'+gatewayPort+' (never '+port+')\nTest '+origin+'/health from a phone with Wi-Fi OFF. Public IP NAT loopback may not work.');
   }else console.log('\nPublic HTTPS verified: '+origin);
   const adminInfo=env.WG_HIDE_ADMIN_KEY==='1'?'Admin key file (read locally; do not share): '+file:'Admin key (keep private): '+key;

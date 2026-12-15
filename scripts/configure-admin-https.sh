@@ -35,7 +35,7 @@ install -d -m 0755 /etc/caddy
 cat > /etc/caddy/Caddyfile <<CADDY
 ${DOMAIN} {
     encode zstd gzip
-    reverse_proxy 127.0.0.1:3000 {
+    reverse_proxy 127.0.0.1:3002 {
         header_up X-Forwarded-Proto {scheme}
         header_up X-Real-IP {remote_host}
     }
@@ -48,10 +48,13 @@ ENV_FILE="$ROOT/.env.linux"
 mkdir -p "$(dirname "$ENV_FILE")"
 tmp="$(mktemp)"
 if [[ -f "$ENV_FILE" ]]; then
-  grep -vE '^(WG_PUBLIC_ORIGIN|WG_ADMIN_PUBLIC|WG_ADMIN_REQUIRE_HTTPS)=' "$ENV_FILE" > "$tmp" || true
+  grep -vE '^(WG_PUBLIC_IP|WG_PUBLIC_ORIGIN|WG_PUBLIC_PORT|WG_GATEWAY_PORT|WG_BACKEND_PORT|WG_ADMIN_PUBLIC|WG_ADMIN_REQUIRE_HTTPS)=' "$ENV_FILE" > "$tmp" || true
 fi
 {
   printf 'WG_PUBLIC_ORIGIN=https://%s\n' "$DOMAIN"
+  printf 'WG_PUBLIC_PORT=3000\n'
+  printf 'WG_GATEWAY_PORT=3002\n'
+  printf 'WG_BACKEND_PORT=3001\n'
   printf 'WG_ADMIN_PUBLIC=1\n'
   printf 'WG_ADMIN_REQUIRE_HTTPS=1\n'
 } >> "$tmp"
@@ -84,7 +87,7 @@ Public QR origin: https://${DOMAIN}
 Requirements:
 - DNS A record for ${DOMAIN} must point to this Linux server's public IPv4.
 - Cloud security group must allow TCP 80 and 443.
-- Wedding Games gateway must remain on 0.0.0.0:3000; backend/admin remains 127.0.0.1:3001.
+- Caddy listens on public TCP 443; gateway is 127.0.0.1:3002; backend/admin remains 127.0.0.1:3001.
 - Remote admin page is served over HTTPS. Admin APIs require the 32+ character admin bearer token.
 - Read the key on the server: ${ROOT}/data/linux-public/admin-token.txt
 MESSAGE

@@ -1,8 +1,8 @@
 # Replace games.example.com with a DNS name whose A record points to this server.
-# Caddy terminates TLS and forwards to the public gateway on loopback.
+# Caddy terminates TLS and forwards to the loopback-only participant gateway.
 games.example.com {
     encode zstd gzip
-    reverse_proxy 127.0.0.1:3000 {
+    reverse_proxy 127.0.0.1:3002 {
         header_up X-Forwarded-Proto {scheme}
         header_up X-Real-IP {remote_host}
     }

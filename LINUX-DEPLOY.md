@@ -15,14 +15,16 @@ The default public URL is `http://<detected-public-ip>:3000`.
 
 | Port | Binding | Purpose |
 |---|---|---|
-| TCP 3000 | `0.0.0.0` in raw-IP mode; `127.0.0.1` after HTTPS domain setup | Participant gateway / Caddy upstream |
+| TCP 3000 | `0.0.0.0` in raw HTTP mode; Caddy public HTTPS listener in IP mode | Public entry / participant gateway |
 | TCP 3001 | `127.0.0.1` | Game backend and host admin APIs |
-| TCP 80/443 | Caddy public listener (optional) | HTTPS certificate issuance and secure remote admin |
-| TCP 3002-3010 | No default listener | Reserved for future services; firewall range is opened as requested |
+| TCP 3002 | `127.0.0.1` in HTTPS mode | Participant gateway behind Caddy |
+| TCP 80 | Caddy HTTP-01 listener (IP certificate mode) | IP certificate issuance and HTTP redirect |
+| TCP 443 | Caddy public listener (domain mode) | Domain HTTPS and remote admin |
+| TCP 3003-3010 | No default listener | Reserved for future services; firewall range is opened as requested |
 
-The gateway forwards an explicit participant allowlist. When `WG_PUBLIC_ORIGIN` is an HTTPS domain, the gateway automatically binds to loopback, so Caddy on 443 becomes the only public web entry. Remote admin can be enabled separately through HTTPS: `/admin` and admin APIs are accepted only behind the trusted local Caddy reverse proxy, and every admin API requires the 32+ character bearer key. Plain HTTP admin requests are rejected. `/screen`, unrelated private routes and the backend port remain blocked. The backend stays on loopback; do not change its bind to `0.0.0.0`.
+The gateway forwards an explicit participant allowlist. When `WG_PUBLIC_ORIGIN` is HTTPS (domain or IP), the gateway automatically binds to loopback on port 3002, so Caddy becomes the only public web entry. In no-domain IP mode, Caddy listens on TCP 3000 and the admin URL is `https://<public-ip>:3000/admin`. Remote admin can be enabled separately through HTTPS: `/admin` and admin APIs are accepted only behind the trusted local Caddy reverse proxy, and every admin API requires the 32+ character bearer key. Plain HTTP admin requests are rejected. `/screen`, unrelated private routes and the backend port remain blocked. The backend stays on loopback; do not change its bind to `0.0.0.0`.
 
-The installer adds TCP 3000-3010 rules to UFW or firewalld when available. It does not enable an inactive firewall automatically. You must also allow TCP 3000-3010 in the cloud provider security group/network ACL. Ports 3002-3010 are opened in the firewall but are not used by this version. For remote admin over Caddy HTTPS, additionally allow TCP 80 and 443 in the cloud security group; `configure-admin-https.sh` adds host firewall rules when possible.
+The installer adds TCP 3000-3010 rules to UFW or firewalld when available. It does not enable an inactive firewall automatically. You must also allow TCP 3000-3010 in the cloud provider security group/network ACL. For no-domain IP HTTPS mode, additionally allow TCP 80 for ACME HTTP-01 validation; `configure-admin-ip.sh` adds host firewall rules for 80 and 3000 when possible. For domain HTTPS mode, allow TCP 80/443 and use `configure-admin-https.sh`.
 
 ## 1. Extract the project
 
@@ -112,55 +114,48 @@ bash scripts/start-linux.sh
 
 Press Ctrl+C to stop it. The systemd service restarts after an unexpected process exit. The game server and database are local to the Linux host; a public IP change is detected on service restart.
 
-## 5. Remote host admin over HTTPS
+## 5. Remote host admin over public IP + port (no domain required)
 
-Linux V2.2 enables the remote-admin gateway by default (`WG_ADMIN_PUBLIC=1`) but **does not accept admin requests over plain HTTP**. To use the admin page from another network, configure a DNS name and Caddy TLS reverse proxy.
+The recommended no-domain option uses a publicly trusted Let's Encrypt IP-address certificate. Caddy 2.11.1 or newer is required; the installer uses the official Caddy repository and requests the `shortlived` ACME profile. IP certificates are valid for about 160 hours and Caddy renews them automatically.
 
-1. Create an A record such as `games.example.com` pointing to this Linux server's public IPv4. The IPIP detection in `start-linux.sh` still runs at startup; when `WG_PUBLIC_ORIGIN` is configured, the QR code uses the HTTPS domain instead of the raw IP URL.
-2. In the cloud security group, allow TCP 80 and 443 in addition to the requested TCP 3000-3010 range. The Caddy setup script also adds host firewall rules for 80/443 when UFW/firewalld is available.
-3. Run the setup script as root via sudo:
+Run as root through sudo from the project directory:
+
+```bash
+sudo bash scripts/configure-admin-ip.sh
+```
+
+The script detects the public IPv4 using IPIP first, installs/upgrades Caddy if needed, writes `/etc/caddy/Caddyfile`, enables Caddy, and stores the HTTPS origin and port layout in `.env.linux`. It does not require a DNS record.
+
+Access from any network:
+
+```text
+https://YOUR_PUBLIC_IPV4:3000/admin
+```
+
+The participant QR uses the same HTTPS origin. Caddy listens on public TCP 3000 and proxies to the loopback-only gateway at `127.0.0.1:3002`; the game backend/admin APIs remain on `127.0.0.1:3001`. TCP 80 is required for ACME HTTP-01 certificate validation and HTTP-to-HTTPS redirect. Open TCP 80 and 3000 in the cloud security group and host firewall.
+
+If the public IP changes, rerun `sudo bash scripts/configure-admin-ip.sh`; the certificate SAN and QR origin are tied to the old IP. The startup script detects a mismatch and fails closed rather than advertising an invalid HTTPS URL.
+
+### Alternative: use a DNS domain
+
+If you prefer a domain, configure an A record and run:
 
 ```bash
 sudo bash scripts/configure-admin-https.sh games.example.com
 ```
 
-The script installs Caddy from its official Debian/Ubuntu package repository if needed, writes `/etc/caddy/Caddyfile`, validates it, enables HTTPS, stores `WG_PUBLIC_ORIGIN=https://games.example.com` and the remote-admin flags in `.env.linux`, and restarts the Wedding Games service. DNS must already point to this server and inbound TCP 80/443 must be reachable for certificate issuance.
+This uses Caddy on TCP 443, with the gateway on `127.0.0.1:3002` and backend on `127.0.0.1:3001`. Open TCP 80 and 443 in the cloud security group. Access `https://games.example.com/admin`.
 
-4. Open the admin page from any network:
+### Admin security
 
-```text
-https://games.example.com/admin
-```
+- `/admin` is served only through HTTPS.
+- All `/api/admin/*`, activity controls, winners, QR generation, song management and private music endpoints require the 32+ character admin bearer key.
+- The gateway trusts `X-Forwarded-Proto: https` only when the TCP peer is loopback (Caddy on the same host).
+- `/screen` is not automatically exposed by enabling remote admin.
+- The game backend remains bound to `127.0.0.1:3001`; the HTTPS-mode gateway remains bound to `127.0.0.1:3002`.
+- Never put the admin key in a URL, QR code, chat or source control. Read it over SSH from the configured data directory.
 
-5. Read the admin bearer key on the server over SSH and enter it in the admin page:
-
-```bash
-sudo cat /opt/wedding-games/data/linux-public/admin-token.txt
-```
-
-Use the actual project/data path if different. The key is 64 hex characters by default. Do not put it in a URL, QR code, chat, or source control. The browser sends it in the `Authorization: Bearer` header over HTTPS.
-
-Security behavior:
-
-- The `/admin` login shell is available only through HTTPS.
-- All `/api/admin/*`, activity control, winner export, QR generation, song management, and private BGM endpoints require the admin bearer key and HTTPS.
-- The gateway trusts `X-Forwarded-Proto: https` only when the TCP peer is loopback (Caddy on the same host). A public client cannot bypass HTTPS by spoofing that header.
-- `/screen` is not automatically exposed by enabling remote admin. The game backend remains bound to `127.0.0.1:3001`; the gateway remains the only public application listener.
-- Guest participant endpoints continue to work through the same HTTPS domain. The generated activity QR uses the configured `WG_PUBLIC_ORIGIN`.
-
-To disable remote admin again, set `WG_ADMIN_PUBLIC=0` in `.env.linux` and restart:
-
-```bash
-sudo systemctl restart wedding-games
-```
-
-SSH port forwarding remains available as a fallback without exposing admin over the internet:
-
-```bash
-ssh -L 3001:127.0.0.1:3001 USER@YOUR_LINUX_SERVER
-```
-
-Then open `http://127.0.0.1:3001/admin` locally.
+If the server is behind CGNAT, upstream NAT, or the provider blocks inbound TCP 80/3000, direct public-IP access and public IP certificate validation will not work. Use the V2.2 FRP fixed-entry deployment instead.
 
 ## 6. Data and music
 
@@ -176,8 +171,9 @@ To use another database/data directory, edit `.env.linux`:
 WG_DATA_DIR=data/linux-public
 WG_ADMIN_PUBLIC=1
 WG_ADMIN_REQUIRE_HTTPS=1
-# Set by configure-admin-https.sh after DNS is configured.
-# WG_PUBLIC_ORIGIN=https://games.example.com
+# Set by configure-admin-ip.sh or configure-admin-https.sh.
+# WG_PUBLIC_ORIGIN=https://PUBLIC_IP:3000
+# WG_GATEWAY_PORT=3002
 ```
 
 If importing a previous Windows deployment, copy its intended data directory while the old service is stopped, then set `WG_DATA_DIR` to that directory. Back up the complete data directory, including SQLite WAL/SHM files if present. Do not run two instances against the same SQLite database.
@@ -196,28 +192,32 @@ Make sure the service user can read the audio files and write to the data direct
 On the Linux host:
 
 ```bash
+# Raw HTTP test mode:
 curl -fsS http://127.0.0.1:3000/health
-ss -ltnp | grep -E ':(3000|3001)\\b'
+
+# HTTPS mode, check the internal gateway directly:
+curl -fsS http://127.0.0.1:3002/health
+
+ss -ltnp | grep -E ':(3000|3001|3002)\b'
 ```
 
 Expected listeners:
 
-- `0.0.0.0:3000` (public participant gateway)
-- `127.0.0.1:3001` (private backend/admin)
+- Raw HTTP mode: gateway `0.0.0.0:3000`, backend `127.0.0.1:3001`.
+- HTTPS IP mode: Caddy public `:3000`, gateway `127.0.0.1:3002`, backend `127.0.0.1:3001`.
+- HTTPS domain mode: Caddy public `:443`, gateway `127.0.0.1:3002`, backend `127.0.0.1:3001`.
 
-From a phone with Wi-Fi disabled, open the public URL printed by the service:
+For local checks in HTTPS mode, query the internal gateway directly at `http://127.0.0.1:3002/health`. Do not expose ports 3001/3002 in the cloud security group.
 
-```text
-http://PUBLIC_IPV4:3000/health
-```
+From a phone with Wi-Fi disabled, open the HTTPS URL printed by the service. In IP HTTPS mode it is `https://PUBLIC_IPV4:3000/health`; in raw HTTP test mode it is `http://PUBLIC_IPV4:3000/health`.
 
 Then scan the activity QR. If the host check succeeds but the phone cannot connect, check the cloud security group, UFW/firewalld, upstream firewall and whether the detected IP is truly assigned/routed to this Linux server.
 
 ## 8. Important security and WeChat notes
 
-This direct-IP mode uses HTTP, not HTTPS. Do not use it to collect sensitive personal information or expose it on an untrusted network. A bare IP + HTTP URL may also be restricted by WeChat's in-app browser or external-link security checks. For a formal wedding, use a domain with HTTPS (Caddy) or the existing V2.2 FRP fixed-domain architecture. The Linux direct mode is intended for public-IP testing and environments where the network permits inbound TCP.
+Raw-IP HTTP mode is for connectivity testing only; it does not expose the remote admin page. For production, use the no-domain IP HTTPS mode or the domain HTTPS mode. IP HTTPS uses a publicly trusted IP-address certificate and therefore still requires inbound TCP 80 for ACME HTTP-01 validation. WeChat may apply its own external-link policy even when HTTPS is correctly configured.
 
-In raw-IP HTTP mode, the public gateway exposes participant routes only; remote admin is rejected. In HTTPS-domain mode, Caddy is the public entry and the gateway binds to loopback; admin routes are enabled only through trusted HTTPS and require the bearer key. Keep the backend/admin port 3001 private and do not expose it.
+In HTTPS mode, Caddy is the only public web entry and the gateway binds to loopback. Admin routes are enabled only through trusted HTTPS and require the bearer key. Keep the backend/admin port 3001 and gateway port 3002 private; do not bind either to `0.0.0.0`.
 
 ## 9. Remove the systemd service
 

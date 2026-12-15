@@ -1,3 +1,15 @@
+# Wedding Games V2.2.2 验收摘要
+
+- 全量自动化测试：56/56 PASS（Node.js 22.16.0）。
+- 新增 IP HTTPS 管理后台：公网 IPv4 + TCP 3000，无需 DNS 域名。
+- IP 证书配置：Caddy 2.11.1+、Let's Encrypt `shortlived` profile、HTTP-01 TCP 80。
+- HTTPS 模拟集成：管理员页面必须经过 loopback 可信代理；管理 API 必须携带 bearer token。
+- HTTPS 模式监听隔离：Caddy 公网入口 3000，网关 `127.0.0.1:3002`，后端 `127.0.0.1:3001`。
+- 公网 IP 与证书 IP 不匹配时 fail closed。
+- 真实 Let's Encrypt 签发、云安全组入站、外部浏览器登录及微信扫码仍待目标 Linux 服务器验收。
+
+---
+
 ## 公网扫码补丁验收
 
 - 新增 2 项网关测试通过；全量 40/40 测试通过（Linux Node 22.16.0）。
@@ -224,7 +236,32 @@ V1.7 独立 30 秒压测：300 人，15,257 个计分请求、9,490 个状态轮
 - Full automated suite: **53/53 passed** using `npm test` with serial test-file execution to avoid shared-port collisions in the Linux integration tests.
 - Remote admin UI and API routes require `WG_ADMIN_PUBLIC=1`, a valid 64-hex bearer key (32+ characters minimum), and HTTPS. Plain HTTP admin requests return 426.
 - HTTPS forwarding is trusted only from loopback peers carrying `X-Forwarded-Proto: https`; direct internet clients cannot bypass this by spoofing the header.
-- When `WG_PUBLIC_ORIGIN=https://<domain>` is configured, the Linux gateway binds to `127.0.0.1:3000`; Caddy is the only public web entry on TCP 80/443. The backend remains on `127.0.0.1:3001`.
+- When `WG_PUBLIC_ORIGIN=https://<domain>` is configured, the Linux gateway binds to `127.0.0.1:3002`; Caddy is the only public web entry on TCP 80/443. The backend remains on `127.0.0.1:3001`.
 - `scripts/configure-admin-https.sh` configures Caddy, persists the HTTPS origin for QR generation, and opens host firewall TCP 80/443 when UFW/firewalld is available. Cloud security-group rules and public DNS are manual prerequisites.
 - Tests cover admin login page, missing/wrong key, HTTP rejection, HTTPS proxy access, admin API and activity-control forwarding, participant-route compatibility, `/screen` isolation, and loopback-only gateway bind in HTTPS-domain mode.
 - Actual DNS resolution, Caddy package installation, ACME certificate issuance, external admin login, WeChat access, and public 300-person load remain target-server acceptance items.
+
+
+## V2.2.2 Linux IP-based remote admin
+
+- `scripts/configure-admin-ip.sh` shell syntax: PASS
+- Public IP detection via IPIP-first helper: PASS (unit/mocked)
+- Caddy IP SAN config / shortlived profile / HTTP-01: PASS (static validation)
+- HTTPS origin `https://<public-ip>:3000`: PASS (integration simulation)
+- Admin UI requires HTTPS trusted loopback proxy: PASS
+- Admin APIs require bearer token: PASS
+- Backend 3001 and gateway 3002 loopback-only in HTTPS mode: PASS
+- QR origin uses public IP HTTPS URL: PASS
+- IP mismatch fails closed: PASS
+- Real Let's Encrypt issuance, public TCP 80/3000 reachability and external browser login: pending target-server validation.
+
+
+## V2.2.2 test summary
+
+- Full automated suite: 56 tests passed, 0 failed.
+- IP HTTPS configuration script: Bash syntax and static Caddyfile policy checks passed.
+- Simulated HTTPS-by-IP gateway: admin UI served only behind a trusted loopback HTTPS proxy; admin APIs require bearer token.
+- Backend 3001 and gateway 3002 remain loopback-only in HTTPS mode.
+- QR origin uses `https://<public-ip>:3000`.
+- IP mismatch fails closed and instructs the operator to reconfigure the IP certificate.
+- Actual Let's Encrypt issuance, Caddy service operation, cloud security group reachability, and external browser login remain pending on the target Linux server.

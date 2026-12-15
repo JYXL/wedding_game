@@ -1,12 +1,12 @@
 > **公网扫码补丁**：不同 Wi-Fi / 4G / 5G 用户可使用 HTTPS 隧道入场。请先阅读 [PUBLIC-TUNNEL.md](PUBLIC-TUNNEL.md)。原局域网启动方法不变。
 
-# Wedding Games V2.2 · Windows + Linux Deployment Guide
+# Wedding Games V2.2.2 · Windows + Linux Deployment Guide
 
 面向 300 人婚礼/年会抢答。支持 Windows 本地部署，以及 Linux systemd 公网部署；宾客通过手机浏览器扫码答题。无需云服务器、域名、Docker、微信 AppID 或 npm 外部依赖。Node.js 22.13+（建议 24 LTS）内置 HTTP/SQLite。此版保留 V1.0 微信小程序源码，但默认纯局域网入口是网页二维码，不是微信小程序码。
 
 ## Linux standalone deployment (V2.2)
 
-The project can now run directly on Linux as a systemd service. See [LINUX-DEPLOY.md](LINUX-DEPLOY.md). In raw-IP mode the participant gateway listens on `0.0.0.0:3000`; after configuring an HTTPS domain it binds to `127.0.0.1:3000` behind Caddy. The game/admin backend is always loopback-only at `127.0.0.1:3001`. The installer opens TCP 3000-3010 in UFW/firewalld where available. Startup detects the Linux public IPv4 address using IPIP first and fallback providers. Without `WG_PUBLIC_ORIGIN`, it generates `http://PUBLIC_IP:3000`; after configuring Caddy remote admin, it uses the HTTPS domain from `WG_PUBLIC_ORIGIN`. IP detection does not prove inbound reachability; configure cloud security groups and use HTTPS for a formal event. The existing Windows + FRP V2.2 deployment remains supported.
+The project can now run directly on Linux as a systemd service. See [LINUX-DEPLOY.md](LINUX-DEPLOY.md). In raw-IP mode the participant gateway listens on `0.0.0.0:3000`; after configuring HTTPS (domain or public IP) it binds to `127.0.0.1:3002` behind Caddy. The game/admin backend is always loopback-only at `127.0.0.1:3001`. The installer opens TCP 3000-3010 in UFW/firewalld where available. Startup detects the Linux public IPv4 address using IPIP first and fallback providers. Without `WG_PUBLIC_ORIGIN`, it generates `http://PUBLIC_IP:3000`; after configuring Caddy remote admin, it uses the HTTPS domain or IP origin from `WG_PUBLIC_ORIGIN`. For no-domain IP admin run `sudo bash scripts/configure-admin-ip.sh`; the URL is `https://PUBLIC_IP:3000/admin` and TCP 80 is required for ACME HTTP-01. IP detection does not prove inbound reachability; configure cloud security groups and use HTTPS for a formal event. The existing Windows + FRP V2.2 deployment remains supported.
 
 Linux quick start (Ubuntu/Debian with sudo):
 
@@ -337,6 +337,27 @@ The Linux deployment can expose the host admin page from outside the local netwo
 sudo bash scripts/configure-admin-https.sh games.example.com
 ```
 
-This installs/configures Caddy, reverse-proxies HTTPS to `127.0.0.1:3000`, sets `WG_PUBLIC_ORIGIN=https://games.example.com`, and restarts Wedding Games. In HTTPS-domain mode the gateway automatically binds to loopback, leaving Caddy as the only public web entry. Open `https://games.example.com/admin` and enter the bearer key from `data/linux-public/admin-token.txt` (adjust the path if `WG_DATA_DIR` differs). Admin APIs, activity controls, winner export, music management and private audio require the admin key and HTTPS. Plain HTTP admin requests return 426; spoofed `X-Forwarded-Proto` from non-loopback clients is not trusted. The backend remains on `127.0.0.1:3001`; `/screen` is not exposed by this setting.
+This installs/configures Caddy, reverse-proxies HTTPS to `127.0.0.1:3002`, sets `WG_PUBLIC_ORIGIN=https://games.example.com`, and restarts Wedding Games. In HTTPS mode the gateway automatically binds to loopback, leaving Caddy as the only public web entry. You can also avoid a domain entirely with `sudo bash scripts/configure-admin-ip.sh`; it issues a short-lived public IP certificate and serves `https://PUBLIC_IP:3000/admin`. Open `https://games.example.com/admin` and enter the bearer key from `data/linux-public/admin-token.txt` (adjust the path if `WG_DATA_DIR` differs). Admin APIs, activity controls, winner export, music management and private audio require the admin key and HTTPS. Plain HTTP admin requests return 426; spoofed `X-Forwarded-Proto` from non-loopback clients is not trusted. The backend remains on `127.0.0.1:3001`; `/screen` is not exposed by this setting.
 
 Set `WG_ADMIN_PUBLIC=0` in `.env.linux` and restart `sudo systemctl restart wedding-games` to disable remote admin. SSH port forwarding remains an alternative. See `LINUX-DEPLOY.md` and `REMOTE-ADMIN.md` for the complete setup and firewall requirements.
+
+## Linux 远程管理员后台（无需域名）
+
+Linux 部署现在支持直接使用公网 IPv4 + 端口访问主持人后台，不需要购买或配置域名。推荐使用受信任的 HTTPS IP 证书，而不是把管理员密钥通过明文 HTTP 发送。
+
+```bash
+sudo bash scripts/configure-admin-ip.sh
+```
+
+脚本通过 IPIP 优先自动检测公网 IPv4，安装/升级 Caddy 至 2.11.1+，使用 Let's Encrypt `shortlived` IP 地址证书，并配置：
+
+- 管理后台：`https://<公网IPv4>:3000/admin`
+- 宾客入口：`https://<公网IPv4>:3000`
+- Caddy HTTPS 前门：TCP 3000
+- ACME HTTP-01 证书验证：TCP 80
+- 参与者网关：`127.0.0.1:3002`
+- 游戏服务及管理员 API：`127.0.0.1:3001`
+
+云安全组/主机防火墙需要允许 TCP 80 和 3000。Let's Encrypt IP 证书有效期约 160 小时，由 Caddy 自动续期。公网 IP 变化后重新运行 `sudo bash scripts/configure-admin-ip.sh`，更新证书和访问地址。若不想用 IP，也可继续使用 `sudo bash scripts/configure-admin-https.sh games.example.com`。
+
+注意：公网 IP 必须可入站访问，且 HTTP-01 验证期间 TCP 80 必须从公网可达。IP 查询成功并不代表端口转发或运营商入站策略可用。

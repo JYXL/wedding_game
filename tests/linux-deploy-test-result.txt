@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: Linux public IP detection tries IPIP first then fallback endpoints
+ok 1 - Linux public IP detection tries IPIP first then fallback endpoints
+  ---
+  duration_ms: 6.296352
+  type: 'test'
+  ...
+# Subtest: Linux scripts pass bash syntax validation and document the requested firewall range
+ok 2 - Linux scripts pass bash syntax validation and document the requested firewall range
+  ---
+  duration_ms: 108.994071
+  type: 'test'
+  ...
+# Subtest: Linux launcher uses public gateway on port range, loopback backend, fixed QR and admin isolation
+ok 3 - Linux launcher uses public gateway on port range, loopback backend, fixed QR and admin isolation
+  ---
+  duration_ms: 1936.654332
+  type: 'test'
+  ...
+# Subtest: Linux HTTPS domain mode binds gateway to loopback so Caddy is the only public entry
+ok 4 - Linux HTTPS domain mode binds gateway to loopback so Caddy is the only public entry
+  ---
+  duration_ms: 1395.382781
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3582.400744
