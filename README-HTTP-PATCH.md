@@ -38,7 +38,7 @@ It stops/disables the project Caddy service so the raw HTTP gateway can own TCP 
 - Guest entry: `http://PUBLIC_IP:3000/play?id=ACTIVITY_ID`
 - Backend: `127.0.0.1:3001` (loopback only)
 
-The admin API still requires the generated 32+ character bearer token in `data/linux-public/admin-token.txt` (or the configured `WG_DATA_DIR`). `/screen` is not exposed by this setting.
+The first admin login validates the generated 32+ character token in `data/linux-public/admin-token.txt` (or the configured `WG_DATA_DIR`), then issues an 8-hour HttpOnly session cookie. Subsequent visits to `/admin` restore the session automatically; the backend still validates every admin API request. `/screen` is not exposed by this setting.
 
 ## Security warning
 
@@ -56,3 +56,10 @@ ss -lntp | grep -E ':(3000|3001)\\b'
 ```
 
 Expected listeners: public gateway `0.0.0.0:3000`, backend `127.0.0.1:3001`.
+
+
+## V2.2.4 administrator session convenience
+
+The admin page no longer needs to keep the bearer token in JavaScript after the first login. Enter the server-side token once; the backend exchanges it for an 8-hour random session cookie (`HttpOnly; SameSite=Strict`, and `Secure` when HTTPS is used). On later visits to `/admin`, the page checks the cookie and restores the admin console automatically. Use the new **退出登录** button to revoke the session. Sessions are held in memory and are invalidated when the service restarts or the 8-hour expiry is reached.
+
+The token remains only in the server data directory (`admin-token.txt`); it is never embedded in HTML/JS, localStorage, or the project archive. HTTP mode still sends the initial login token and session cookie without encryption. Do not use plain HTTP on untrusted/public Wi-Fi; HTTPS is strongly recommended.

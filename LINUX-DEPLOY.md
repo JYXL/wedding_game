@@ -249,3 +249,8 @@ Open inbound TCP 3000 in the cloud security group. UFW/firewalld is updated when
 **Security warning:** HTTP is unencrypted. The bearer token, admin actions, participant data, and game traffic can be intercepted or modified by someone on the network path. Token authentication does not replace TLS. Use this only on a trusted/private network or temporary testing network; HTTPS is strongly recommended for a public internet event. If the token may have been exposed, rotate it before use.
 
 To switch back to HTTPS, use `configure-admin-ip.sh` or `configure-admin-https.sh` as documented below.
+
+
+## V2.2.4 管理员会话自动恢复
+
+首次访问 `/admin` 输入服务器 `DATA_DIR/admin-token.txt` 中的密钥。验证成功后服务端签发 8 小时有效的随机 HttpOnly、SameSite=Strict 会话 Cookie；HTTPS 请求还会设置 Secure。后续刷新或重新打开页面会自动恢复登录，无需重复输入 Token。点击「退出登录」撤销当前会话；systemd 服务重启或会话过期后需要重新登录。Token 不写入网页源码或浏览器 localStorage。HTTP 不加密，公网正式使用仍建议 HTTPS。

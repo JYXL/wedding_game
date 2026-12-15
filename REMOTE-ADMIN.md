@@ -103,3 +103,10 @@ sudo bash scripts/configure-admin-https.sh games.example.com
 ```
 
 域名模式使用 Caddy TCP 443，反向代理到 `127.0.0.1:3002`。
+
+
+## V2.2.4：首次输入 Token，之后自动恢复登录
+
+新版管理员页面不再要求每次打开都重复输入密钥。首次登录时输入 `DATA_DIR/admin-token.txt` 中的 Token；服务端验证后发放 8 小时有效的随机 `HttpOnly; SameSite=Strict` 会话 Cookie，HTTPS 下额外设置 `Secure`。刷新或重新打开 `/admin` 时，页面会自动检查 Cookie 并恢复后台。点击「退出登录」可撤销当前会话。会话保存在服务进程内存中，服务重启或 8 小时到期后需要重新登录。
+
+管理员 Token 仍只保存在服务器数据目录，不会写入项目源码、HTML、JavaScript 或 localStorage。HTTP 模式下首次登录请求和 Cookie 均不加密，仍可能被网络路径上的其他人截获；公网使用应优先启用 HTTPS。

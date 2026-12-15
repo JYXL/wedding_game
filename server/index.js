@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, createReadStream, statSync, existsSync } from 
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localOrigin, publicOrigin, qrSvg } from './local-qr.js';
-import { timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual, randomBytes } from 'node:crypto';
 import { Store, sampleQuestions, fail, str, hash } from './store.js';
 import { searchMusic, resolveCatalog, parseRef } from './music-search.js';
 import { musicRoot, localAudio, saveAudio, onlineUrl, validateSong, MAX_AUDIO } from './music.js';
@@ -29,8 +29,56 @@ const assets={'/':'index.html','/admin':'admin.html','/screen':'screen.html','/p
 const mime={mp3:'audio/mpeg',html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8'};
 const token=req=>req.headers.authorization?.startsWith('Bearer ')?req.headers.authorization.slice(7):'';
 const isLoopback=req=>['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
-const isAdmin=req=>(!local||!env.PUBLIC_ORIGIN||isLoopback(req))&&timingSafeEqual(Buffer.from(hash(token(req))),Buffer.from(hash(adminToken)));
-const requireAdmin=req=>{if(!isAdmin(req))fail(401,'主持人密钥无效')};
+const ADMIN_SESSION_COOKIE='wg_admin_session';
+const ADMIN_SESSION_TTL_MS=8*60*60*1000;
+const adminSessions=new Map();
+const cookieValue=(req,name)=>{
+  const prefix=name+'=';
+  for(const part of String(req.headers.cookie||'').split(';')){
+    const item=part.trim();
+    if(item.startsWith(prefix))return item.slice(prefix.length);
+  }
+  return '';
+};
+const sessionKey=req=>cookieValue(req,ADMIN_SESSION_COOKIE);
+function validAdminSession(req){
+  const value=sessionKey(req);if(!value)return false;
+  const key=hash(value),record=adminSessions.get(key);
+  if(!record)return false;
+  if(record.expiresAt<=Date.now()){adminSessions.delete(key);return false;}
+  return true;
+}
+const bearerAdmin=req=>timingSafeEqual(Buffer.from(hash(token(req))),Buffer.from(hash(adminToken)));
+const isAdmin=req=>(!local||!env.PUBLIC_ORIGIN||isLoopback(req))&&(bearerAdmin(req)||validAdminSession(req));
+const requireAdmin=req=>{if(!isAdmin(req))fail(401,'主持人登录已失效，请重新登录')};
+function requestIsSecure(req){
+  return Boolean(req.socket.encrypted)||(isLoopback(req)&&String(req.headers['x-forwarded-proto']||'').toLowerCase()==='https');
+}
+function requestHasSameOrigin(req){
+  const origin=req.headers.origin;
+  if(!origin)return true;
+  try{
+    const expectedHost=String(req.headers['x-forwarded-host']||req.headers.host||'').toLowerCase();
+    const expectedProto=String(req.headers['x-forwarded-proto']||(requestIsSecure(req)?'https':'http')).toLowerCase();
+    const parsed=new URL(origin);
+    if(parsed.host.toLowerCase()!==expectedHost||parsed.protocol!==expectedProto+':')return false;
+    if(String(req.headers['sec-fetch-site']||'').toLowerCase()==='cross-site')return false;
+    return true;
+  }catch{return false;}
+}
+function createAdminSession(req,res){
+  const value=randomBytes(32).toString('base64url'),key=hash(value),now=Date.now();
+  for(const [k,v] of adminSessions)if(v.expiresAt<=now)adminSessions.delete(k);
+  while(adminSessions.size>=256)adminSessions.delete(adminSessions.keys().next().value);
+  adminSessions.set(key,{expiresAt:now+ADMIN_SESSION_TTL_MS});
+  const secure=requestIsSecure(req)?'; Secure':'';
+  res.setHeader('Set-Cookie',`${ADMIN_SESSION_COOKIE}=${value}; Path=/; Max-Age=${Math.floor(ADMIN_SESSION_TTL_MS/1000)}; HttpOnly; SameSite=Strict${secure}`);
+}
+function destroyAdminSession(req,res){
+  const value=sessionKey(req);if(value)adminSessions.delete(hash(value));
+  const secure=requestIsSecure(req)?'; Secure':'';
+  res.setHeader('Set-Cookie',`${ADMIN_SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict${secure}`);
+}
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data))};
 function audioFile(res,source){const a=localAudio(musicDir,source);res.writeHead(200,{'Content-Type':a.type,'Content-Length':a.size,'Cache-Control':'no-store'});const stream=createReadStream(a.file);stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());stream.pipe(res)}
 async function rawAudio(req,max=MAX_AUDIO){let n=0;const chunks=[];for await(const c of req){n+=c.length;if(n>max)fail(413,'音频超过大小限制');chunks.push(c)}return Buffer.concat(chunks)}
@@ -49,6 +97,27 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: https:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   try{
     const url=new URL(req.url,'http://localhost'),p=url.pathname,m=req.method;
+    if(p==='/api/admin/session/login'&&m==='POST'){
+      if(!requestHasSameOrigin(req))fail(403,'跨站登录请求已拒绝');
+      const clientIp=isLoopback(req)&&req.headers['x-forwarded-for']?String(req.headers['x-forwarded-for']):String(req.socket.remoteAddress||'unknown');
+      rateKey('admin-login:'+clientIp,10,60000);
+      const b=await body(req,2048),supplied=String(b.token||'');
+      if(!timingSafeEqual(Buffer.from(hash(supplied)),Buffer.from(hash(adminToken))))fail(401,'主持人密钥无效');
+      createAdminSession(req,res);
+      return json(res,200,{authenticated:true,expiresIn:Math.floor(ADMIN_SESSION_TTL_MS/1000)});
+    }
+    if(p==='/api/admin/session'){
+      if(m==='GET'){
+        if(!validAdminSession(req))fail(401,'尚未登录或登录已过期');
+        return json(res,200,{authenticated:true,expiresIn:Math.max(0,Math.floor((adminSessions.get(hash(sessionKey(req))).expiresAt-Date.now())/1000))});
+      }
+      if(m==='DELETE'){
+        if(!requestHasSameOrigin(req))fail(403,'跨站退出请求已拒绝');
+        destroyAdminSession(req,res);
+        return json(res,200,{authenticated:false});
+      }
+      fail(405,'Method not allowed');
+    }
     if(local&&env.PUBLIC_ORIGIN&&p==='/admin'&&!isLoopback(req))fail(403,'Admin is available only on the host PC');
     if(p==='/api/admin/money-bgm'){requireAdmin(req);if(m==='GET')return json(res,200,moneyBgm.info());if(m==='POST'){const b=await body(req,1024);return json(res,200,moneyBgm.settings(b))}if(m==='DELETE')return json(res,200,moneyBgm.reset())}
     if(m==='POST'&&p==='/api/admin/money-bgm/upload'){requireAdmin(req);return json(res,201,moneyBgm.upload(url.searchParams.get('name')||'',Number(url.searchParams.get('duration')),await rawAudio(req,MAX_BGM),Number(url.searchParams.get('startSeconds')||0)))}

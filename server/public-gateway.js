@@ -17,6 +17,7 @@ export function publicRoute(method, path) {
 
 export function adminRoute(method, path) {
   if (method === 'GET' && path === '/admin') return 'ui';
+  if (path === '/api/admin/session' && ['GET','POST','DELETE'].includes(method)) return 'api';
   if (path.startsWith('/api/admin/')) return 'api';
   if (method === 'GET' && path === '/audio/money-bgm.mp3') return 'api';
   if (method === 'GET' && new RegExp(`^${activity(activityId)}/(?:music|qr|winners)$`).test(path)) return 'api';
@@ -32,6 +33,9 @@ function secureEqual(a, b) {
 }
 function loopback(address) {
   return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
+}
+function hasAdminSessionCookie(req) {
+  return String(req.headers.cookie || '').split(';').some(part => part.trim().startsWith('wg_admin_session='));
 }
 function secureViaTrustedProxy(req) {
   // Never trust X-Forwarded-Proto from an internet client. Caddy runs on the
@@ -50,14 +54,14 @@ export function createGateway({port, adminToken, instance, adminPublic = false, 
     const adminKind=adminRoute(req.method,path);
     const authorization=String(req.headers.authorization||'');
     const adminCredential=Boolean(adminToken) && secureEqual(authorization,`Bearer ${adminToken}`);
-    const adminState=req.method==='GET' && new RegExp(`^${activity(activityId)}/state$`).test(path) && adminCredential;
+    const adminSession=hasAdminSessionCookie(req);
+    const adminState=req.method==='GET' && new RegExp(`^${activity(activityId)}/state$`).test(path) && (adminCredential||adminSession);
 
     if(adminKind || adminState){
       if(!adminPublic)return reject(403,'Remote admin access is disabled');
       if(adminRequireHttps && !secureViaTrustedProxy(req))return reject(426,'Remote admin access requires HTTPS. Configure Caddy and use the HTTPS domain.');
-      if(adminKind==='api' || adminState){
-        if(!adminCredential)return reject(401,'Admin authentication required');
-      }
+      // The backend validates the bearer token or HttpOnly admin session cookie.
+      // The gateway only enforces the exposure policy and never trusts cookie presence as authentication.
     }else if(!publicRoute(req.method,path)){
       return reject(403,'Public participant access only');
     }else if(adminCredential){
@@ -66,8 +70,8 @@ export function createGateway({port, adminToken, instance, adminPublic = false, 
       return reject(403,'Admin credentials are not accepted on participant routes');
     }
 
-    const headers={host:`127.0.0.1:${port}`};
-    for(const k of ['authorization','content-type','content-length','accept','accept-encoding'])if(req.headers[k]!==undefined)headers[k]=req.headers[k];
+    const headers={host:`127.0.0.1:${port}`,'x-forwarded-host':String(req.headers.host||''),'x-forwarded-proto':(loopback(req.socket.remoteAddress)&&String(req.headers['x-forwarded-proto']||'').toLowerCase()==='https')?'https':(req.socket.encrypted?'https':'http'),'x-forwarded-for':String(req.socket.remoteAddress||'')};
+    for(const k of ['authorization','cookie','origin','sec-fetch-site','content-type','content-length','accept','accept-encoding'])if(req.headers[k]!==undefined)headers[k]=req.headers[k];
     const upstream=http.request({hostname:'127.0.0.1',port,path:raw,method:req.method,headers,agent,timeout:15000},r=>{
       const out={...r.headers};for(const k of ['connection','keep-alive','transfer-encoding','upgrade','proxy-authenticate','trailer'])delete out[k];
       if(instance&&path==='/health'){out['x-wg-instance']=instance;out['cache-control']='no-store';}

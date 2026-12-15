@@ -368,3 +368,8 @@ sudo bash scripts/configure-admin-ip.sh
 ## Remote admin over plain HTTP (IP + port)
 
 Run `sudo bash scripts/configure-admin-http.sh` to detect the public IPv4 and expose the admin UI at `http://PUBLIC_IP:3000/admin`. Open inbound TCP 3000 in the cloud security group. Admin APIs still require the bearer token, but HTTP does not encrypt it; use only on a trusted network. HTTPS remains recommended for untrusted/public networks.
+
+
+## V2.2.4 Admin automatic session restore
+
+The remote admin page supports one-time token login followed by automatic session restore. The token stays in the server-side `DATA_DIR/admin-token.txt`; the browser receives only an 8-hour random `HttpOnly; SameSite=Strict` cookie (also `Secure` when HTTPS is active). Reloading `/admin` checks the cookie and restores the console without re-entering the token. The admin console includes a logout action; service restart or session expiry requires login again. This does **not** embed the admin token in source files, HTML, JavaScript, or localStorage. Plain HTTP remains unencrypted and can expose both the initial login request and session cookie to network interception; use HTTPS for public internet access.
