@@ -41,8 +41,7 @@ export function installLottery(create){
     submit.disabled=busy=true;
     $('lotteryError').textContent='';
     try{
-      await create(config);
-      $('lotterySetup').open=false;
+      if(!await create(config))return;
       $('control').scrollIntoView();
     }catch(e){$('lotteryError').textContent=e.message}
     finally{busy=false;read()}
@@ -70,8 +69,8 @@ export function renderLottery(s,admin,el){
   panel.dataset.lottery=key;
   panel.replaceChildren();
   if(s.phase==='LOBBY'){
-    panel.append(el('h2',play?`${s.nickname}，已加入抽奖`:'等待开奖'),
-      el('p',play?'无需操作，请等待主持人开奖':'每人一次中奖机会','muted'));
+    panel.append(el('h2',play&&s.history?.length?s.nickname+'，祝贺你！':play?`${s.nickname}，已加入抽奖`:'等待开奖'),
+      el('p',play&&s.history?.length?'本场已获奖，本轮不再参与抽奖':play?'无需操作，请等待主持人开奖':'从本场尚未获奖的宾客中抽取','muted'));
     if(admin){
       const prizes=gifts.map(g=>g.name+' × '+g.quantity);
       prizes.push('红包 × '+redPackets);
@@ -84,11 +83,55 @@ export function renderLottery(s,admin,el){
   }else if(play){
     panel.append(el('h2',s.mine.length?'恭喜中奖！':'感谢参与！'));
     if(s.mine.length)panel.append(card(el,s.nickname,s.mine[0]));
-    else panel.append(el('p','本次未中奖，祝你好运！','muted'));
+    else panel.append(el('p',s.history?.length?'本场已获奖，本轮未参与抽奖':'本次未中奖，祝你好运！','muted'));
   }else{
     panel.append(el('h2','恭喜中奖'+(pages>1?`　${page+1} / ${pages}`:'')));
     const grid=el('div','','lottery-grid');
     for(const w of winners.slice(page*pageSize,(page+1)*pageSize))grid.append(card(el,w.nickname,w));
     panel.append(grid);
   }
+}
+
+// A short bell arpeggio, synthesized locally so the reveal never waits for a download.
+export function installLotterySound(hint){
+  const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;
+  let context,seen='',pending='',active=false;
+  function play(){
+    if(!pending||context?.state!=='running')return;
+    seen=pending;pending='';
+    const start=context.currentTime+.025;
+    for(const [delay,hz] of [[0,523.25],[.13,659.25],[.26,784],[.39,1046.5],[.65,784],[.65,1046.5],[.65,1318.51]]){
+      const t=start+delay;
+      const bell=context.createOscillator(),volume=context.createGain();
+      bell.frequency.value=hz;
+      volume.gain.setValueAtTime(0,t);
+      volume.gain.linearRampToValueAtTime(.12,t+.012);
+      volume.gain.exponentialRampToValueAtTime(.0001,t+1.25);
+      bell.connect(volume).connect(context.destination);
+      bell.start(t);bell.stop(t+1.3);
+    }
+  }
+  function sync(){
+    hint.classList.toggle('hidden',!active||!Audio||context?.state==='running');
+    play();
+  }
+  function unlock(){
+    if(!Audio)return;
+    try{
+      if(!context){context=new Audio();context.onstatechange=sync}
+      if(context.state!=='running')context.resume().then(sync,sync);
+    }catch{}
+    sync();
+  }
+  // The host may enter fullscreen while guests are still arriving.
+  document.addEventListener('click',unlock);
+  document.addEventListener('keydown',unlock);
+  return {update(s){
+    active=s.mode==='lottery'&&s.phase!=='FINISHED';
+    const rid=s.round?.id;
+    if(!active||s.phase!=='REVEALED'||!s.round?.winners?.length)pending='';
+    else if(rid!==seen&&s.now-s.round.start<5000)pending=rid;
+    if(active&&!context)unlock();
+    sync();
+  }};
 }

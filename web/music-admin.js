@@ -1,5 +1,5 @@
 // Only the authenticated host loads audio; guests never receive its URL.
-export function installMusic({api,getAuth,getAid,notice,refresh,list,openActivity,el,btn}){
+export function installMusic({api,notice,refresh,startGame,el,btn}){
   const $=id=>document.getElementById(id);
   const form=$('musicForm'),preview=$('previewAudio'),live=$('liveAudio');
   let previewObject='',liveObject='',confirmed=null,loadedKey='',loading=null,playback=null,starting=false,revision=0,previewRevision=0,failedKey='',failedAt=0,lastProgress=0;
@@ -26,7 +26,10 @@ export function installMusic({api,getAuth,getAid,notice,refresh,list,openActivit
   preview.addEventListener('error',()=>{confirmed=null;$('saveSong').disabled=true;tell('试听失败：请检查资源链接、格式或授权',true)});
   $('confirmed').onchange=()=>{$('saveSong').disabled=!(confirmed?.played&&$('confirmed').checked)};
   $('saveSong').onclick=async()=>{try{if(!confirmed?.played||!$('confirmed').checked||JSON.stringify(read())!==JSON.stringify(confirmed.song))throw Error('请重新试听并确认当前资源');await api('/api/admin/songs','POST',{...confirmed.song,durationMs:confirmed.durationMs,confirmed:true});invalidate();localSource='';form.reset();syncPlatform();tell('歌曲已录入曲库');await loadLibrary()}catch(e){tell(e.message,true)}};
-  $('createMusic').onclick=async()=>{try{if(playback||starting)throw Error('请先结束当前播放');clearPreview();const v=await api('/api/admin/activities','POST',{mode:'music',capacity:+$('musicCapacity').value});await list();$('activities').value=v.id;await openActivity();notice('听歌识曲活动创建成功，已随机抽取3首歌曲')}catch(e){notice(e.message,true)}};
+  $('createMusic').onclick=async()=>{
+    try{await startGame({mode:'music',capacity:+$('musicCapacity').value})}
+    catch(e){tell(e.message,true);$('musicNotice').scrollIntoView({block:'center'})}
+  };
   async function prepare(s){const key=s.id+'/'+s.round.id;if(key===loadedKey)return;if(key===failedKey&&Date.now()-failedAt<10000)return;if(loading?.key===key)return loading.promise;clearLive();const rev=revision;const promise=(async()=>{try{$('musicStatus').textContent='正在预加载歌曲…';const data=await api(`/api/activity/${s.id}/music`);const info=await sourceUrl(data);if(rev!==revision){if(info.object)URL.revokeObjectURL(info.object);return}liveObject=info.object;await mediaReady(live,info.url);if(rev!==revision)return;if(Math.abs(live.duration*1000-s.round.music.durationMs)>1500)throw Error('当前资源时长与曲库记录不一致，请重新试听录入');loadedKey=key;$('musicStatus').textContent='歌曲已就绪，点击开始后从头播放一次。'}catch(e){if(rev===revision){failedKey=key;failedAt=Date.now();$('musicStatus').textContent='音频未就绪（10秒后重试）：'+e.message}}finally{if(rev===revision)loading=null}})();loading={key,promise};return promise}
   async function end(reason){const p=playback;if(!p)return;playback=null;live.pause();try{await api(`/api/activity/${p.aid}/control/music-ended`,'POST',{roundId:p.rid});$('musicStatus').textContent=reason;await refresh()}catch(e){notice('播放结束通知失败：'+e.message+'；请主持人手动结束本轮。',true)}}
   live.addEventListener('ended',()=>end('歌曲播放完毕'));

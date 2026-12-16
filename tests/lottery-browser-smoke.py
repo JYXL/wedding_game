@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as d:
             a.on('dialog',lambda dialog:dialog.accept())
             a.fill('#secret',secret)
             a.click('#login')
-            a.click('#lotterySetup summary')
+            a.click('.tile.lottery')
             a.fill('#lotterySlots','4')
             for i,(name,qty) in enumerate([('双喜礼盒',2),('鲜花',3)]):
                 a.click('#addGift')
@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory() as d:
             a.click('#createLottery')
             draw=a.get_by_role('button',name='开始抽奖')
             expect(draw).to_be_disabled()
-            aid=a.input_value('#activities')
+            aid=a.locator('#links a').first.get_attribute('href').split('id=')[1]
             screen=page('/screen?id='+aid,1366,768)
             screen.wait_for_selector('#qrScreen')
             guests={}
@@ -65,16 +65,16 @@ with tempfile.TemporaryDirectory() as d:
                 assert client.evaluate('document.documentElement.scrollWidth<=innerWidth')
             expect(a.locator('#winners button')).to_have_count(4)
             first=a.locator('#winners tr').nth(1)
-            who=first.locator('td').first.inner_text()
+            who=first.locator('td').nth(3).inner_text()
             first.locator('button').click()
             expect(guests[who].locator('#mine')).to_contain_text('已领取')
             with a.expect_download() as dl:
                 a.click('#export')
             with open(dl.value.path(),encoding='utf-8-sig') as f:
                 rows=list(csv.reader(f))
-                assert len(rows)==5 and rows[1]==[who,'婚礼礼品','双喜礼盒','是'] and rows[4][1]=='红包',rows
+                assert len(rows)==5 and rows[1][3:6]==[who,'婚礼礼品','双喜礼盒'] and rows[1][-1]=='是' and rows[4][4]=='红包',rows
             a.get_by_role('button',name='结束活动').click()
-            expect(a.get_by_role('button',name='删除活动及个人数据')).to_be_visible()
+            expect(a.locator('#actions button')).to_have_count(0)
             screen.reload()
             expect(screen.locator('.lottery-card')).to_have_count(4)
             assert not errors,errors

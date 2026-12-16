@@ -6,15 +6,21 @@
     </view>
     <view class="small muted">活动 ID（扫码自动填写）</view><input value="{{aid}}" bindinput="editActivity" maxlength="16" placeholder="活动 ID"/>
     <view class="small muted">参与昵称</view><input type="nickname" value="{{nickname}}" bindinput="editNickname" bindblur="editNickname" maxlength="40" placeholder="填写昵称（不可与他人重复）"/>
-    <checkbox-group bindchange="changeConsent"><label class="consent"><checkbox value="yes" checked="{{consent}}"/>我同意在本次活动参与者页面和现场大屏展示昵称；活动结束后由主持人按约定期限删除。</label></checkbox-group>
-    <button loading="{{busy}}" disabled="{{busy}}" bindtap="join">立即加入活动</button>
+    <checkbox-group bindchange="changeConsent"><label class="consent"><checkbox value="yes" checked="{{consent}}"/>同意本场婚礼各游戏共用并展示昵称，婚礼结束后由主持人清理资料。</label></checkbox-group>
+    <button loading="{{busy}}" disabled="{{busy}}" bindtap="join">进入婚礼现场</button>
     <view wx:if="{{demo}}" class="muted">当前为开发演示模式</view>
   </view>
   <block wx:else>
-    <view wx:if="{{state.mode==='lottery'}}" class="panel center">
+    <view wx:if="{{state.mode==='welcome'}}" class="panel center">
+      <view class="big">♡</view>
+      <view class="title">{{state.nickname}}，欢迎入场！</view>
+      <view class="muted">请保持此页面打开，游戏开始时将自动切换。</view>
+    </view>
+    <view wx:elif="{{state.mode==='lottery'}}" class="panel center">
       <view class="muted">抽奖名额 {{state.rules.winnersPerRound}} 人</view>
       <view class="title">{{state.nickname}}</view>
-      <view wx:if="{{state.phase==='LOBBY'}}" class="muted">已加入抽奖，请等待主持人开奖</view>
+      <view wx:if="{{state.history && state.history.length && !mine.length}}" class="muted">本场已获奖，本轮不再参与抽奖</view>
+      <view wx:elif="{{state.phase==='LOBBY'}}" class="muted">已加入抽奖，请等待主持人开奖</view>
       <view wx:elif="{{state.phase==='COUNTDOWN'}}" class="gold big">{{countdown}}</view>
       <view wx:elif="{{mine.length}}" class="gold">
         <view>恭喜中奖！</view>
@@ -49,10 +55,15 @@
       <view wx:if="{{message}}" class="message {{messageError?'error-alert':'success-alert'}}">{{message}}</view>
     </block>
     <view wx:if="{{state.phase!=='ACTIVE' && message}}" class="message {{messageError?'error-alert':'success-alert'}}">{{message}}</view>
-    <view class="panel"><view class="gold">我的婚礼礼品</view><view wx:if="{{!mine.length}}" class="muted">暂无婚礼礼品</view><view wx:for="{{mine}}" wx:key="id" class="prize">第 {{item.number}} {{state.mode==='money'?'轮':'题'}} · 第 {{item.rank}} 名 · 婚礼礼品 · {{item.claimed?'已领取':'待领取'}}</view></view>
+    <view wx:if="{{!state.history}}" class="panel"><view class="gold">我的婚礼礼品</view><view wx:if="{{!mine.length}}" class="muted">暂无婚礼礼品</view><view wx:for="{{mine}}" wx:key="id" class="prize">第 {{item.number}} {{state.mode==='money'?'轮':'题'}} · 第 {{item.rank}} 名 · 婚礼礼品 · {{item.claimed?'已领取':'待领取'}}</view></view>
     </block>
-    <view wx:if="{{state.mode==='lottery' && messageError && message}}" class="message error-alert">{{message}}</view>
-    <view class="muted center" bindtap="leave">退出活动 / 切换活动</view>
+    <view wx:if="{{state.history}}" class="panel">
+      <view class="gold">我的奖品</view>
+      <view wx:if="{{!state.history.length}}" class="muted">暂无奖品</view>
+      <view wx:for="{{state.history}}" wx:key="id" class="prize">{{item.name}}{{item.rank?' · 第 '+item.number+' 轮 · 第 '+item.rank+' 名':''}} · {{item.kind==='gift'?'婚礼礼品 · ':''}}{{item.prize}} · {{item.claimed?'已领取':'待领取'}}</view>
+    </view>
+    <view wx:if="{{(state.mode==='lottery' || state.mode==='welcome') && messageError && message}}" class="message error-alert">{{message}}</view>
+    <view class="muted center" bindtap="leave">退出婚礼互动</view>
   </block>
   <view wx:if="{{!joined && message}}" class="message {{messageError?'error-alert':'success-alert'}}">{{message}}</view>
 </view>

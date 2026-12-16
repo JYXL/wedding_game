@@ -163,6 +163,13 @@ export class Store {
       claimed INTEGER NOT NULL DEFAULT 0,
       UNIQUE(round,person), UNIQUE(round,pos)
     )`);
+    // The entrance owns the guest identities. Each game owns only its rounds.
+    if(!this.all('PRAGMA table_info(activities)').some(c=>c.name==='wedding')){
+      this.db.exec('ALTER TABLE activities ADD COLUMN wedding TEXT REFERENCES activities(id) ON DELETE CASCADE');
+    }
+    this.db.exec(`CREATE INDEX IF NOT EXISTS wedding_games ON activities(wedding);
+      CREATE INDEX IF NOT EXISTS game_winners ON awards(person);
+      CREATE INDEX IF NOT EXISTS draw_winners ON lottery_awards(person);`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS songs(id TEXT PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL, metadata TEXT NOT NULL, created INTEGER NOT NULL);`);
     if(!this.all('PRAGMA table_info(rounds)').some(c=>c.name==='music'))this.db.exec('ALTER TABLE rounds ADD COLUMN music TEXT');
     this.db.exec(`CREATE TABLE IF NOT EXISTS money_scores(round TEXT NOT NULL REFERENCES rounds(id) ON DELETE CASCADE, person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, score INTEGER NOT NULL DEFAULT 0, reached INTEGER NOT NULL, credit REAL NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY(round,person));
@@ -174,7 +181,77 @@ export class Store {
   get(sql,...p){return this.statement(sql).get(...p)}
   all(sql,...p){return this.statement(sql).all(...p)}
   run(sql,...p){return this.statement(sql).run(...p)}
-  tx(fn){this.db.exec('BEGIN IMMEDIATE');try{const v=fn();this.db.exec('COMMIT');return v}catch(e){this.db.exec('ROLLBACK');throw e}}
+  tx(fn){
+    // Synchronous nested store operations participate in the outer transaction.
+    if(this.writing)return fn();
+    this.db.exec('BEGIN IMMEDIATE');
+    this.writing=true;
+    try{const v=fn();this.db.exec('COMMIT');return v}
+    catch(e){this.db.exec('ROLLBACK');throw e}
+    finally{this.writing=false}
+  }
+  wedding(){
+    return this.tx(()=>{
+      const existing=this.get("SELECT id FROM activities WHERE json_extract(rules,'$.mode')='welcome' AND finished=0");
+      if(existing)return {id:existing.id};
+      const entry=id(8);
+      this.run('INSERT INTO activities(id,name,rules,created) VALUES(?,?,?,?)',entry,'欢迎参加我们的婚礼',
+        JSON.stringify({mode:'welcome',capacity:500}),Date.now());
+      return {id:entry};
+    });
+  }
+  liveId(entry){
+    return this.get('SELECT id FROM activities WHERE wedding=? ORDER BY rowid DESC LIMIT 1',entry)?.id??entry;
+  }
+  startGame({weddingId,previousId,...config}){
+    this.settleDueMoney();
+    return this.tx(()=>{
+      const entry=this.activity(str(weddingId,16,'婚礼编号'));
+      if(this.rules(entry).mode!=='welcome'||entry.finished)fail(409,'请刷新主持人后台');
+      const current=this.liveId(entry.id);
+      if(current!==previousId)fail(409,'现场已切换，请刷新后重试');
+      if(current!==entry.id){
+        const prev=this.activity(current);
+        if(!prev.finished)this.control(current,'finish');
+      }
+      const game=this.create(config);
+      const capacity=this.rules(this.activity(game.id)).capacity;
+      const count=this.get('SELECT count(*) n FROM people WHERE activity=?',entry.id).n;
+      if(count>capacity)fail(409,`已有 ${count} 人入场，请调高人数上限`);
+      this.run('UPDATE activities SET wedding=? WHERE id=?',entry.id,game.id);
+      this.run('UPDATE activities SET rules=? WHERE id=?',JSON.stringify({mode:'welcome',capacity}),entry.id);
+      return game;
+    });
+  }
+  clearWedding(entry){
+    return this.tx(()=>{
+      const a=this.activity(entry);
+      if(this.rules(a).mode!=='welcome')fail(409,'婚礼编号无效');
+      const game=this.liveId(entry);
+      if(game!==entry&&!this.activity(game).finished)fail(409,'请先结束当前游戏');
+      this.run('DELETE FROM activities WHERE id=?',entry);
+      return this.wedding();
+    });
+  }
+  lotteryPool(entry){
+    // A guest keeps one person id for every game in this wedding, including when offline.
+    return this.all(`SELECT p.id FROM people p WHERE p.activity=?
+      AND NOT EXISTS (SELECT 1 FROM awards WHERE person=p.id)
+      AND NOT EXISTS (SELECT 1 FROM lottery_awards WHERE person=p.id)`,entry);
+  }
+  guestPrizes(person,now){
+    return this.all(`SELECT a.name,r.pos+1 AS number,w.id,w.prize,w.kind,w.claimed,w.rank FROM (
+      SELECT id,round,'婚礼礼品' prize,'game' kind,claimed,rank FROM awards WHERE person=?
+      UNION ALL SELECT id,round,prize,kind,claimed,NULL FROM lottery_awards WHERE person=?
+    ) w JOIN rounds r ON r.id=w.round JOIN activities a ON a.id=r.activity
+    WHERE r.start<=? ORDER BY r.start DESC`,person,person,now);
+  }
+  liveState(entry,person,admin){
+    const game=this.liveId(entry);
+    const state=this.publicState(game,person,admin);
+    if(person&&game!==entry)state.history=this.guestPrizes(person.id,state.now);
+    return state;
+  }
   activity(a){const row=this.get('SELECT * FROM activities WHERE id=?',a);if(!row)fail(404,'活动不存在');return row}
   round(a){return this.get('SELECT id,activity,pos,prompt,emoji,options,answers,prize,image IS NOT NULL AS has_image,status,start,deadline,winner,won_at,claimed,music FROM rounds WHERE activity=? AND pos=?',a.id,a.current)}
   rules(a){return {winnersPerRound:1,...JSON.parse(a.rules)}}
@@ -208,8 +285,8 @@ export class Store {
   // Called inside control's write transaction so the entrant list and all prizes freeze together.
   #drawLottery(a,rules,now){
     if(a.current!==-1)fail(409,'本场已开奖，不能重复抽奖');
-    const people=this.all('SELECT id FROM people WHERE activity=?',a.id);
-    if(people.length<rules.winnersPerRound)fail(409,'入场人数不足，请等待更多宾客入场');
+    const people=this.lotteryPool(a.wedding??a.id);
+    if(people.length<rules.winnersPerRound)fail(409,`可抽人数不足，排除已中奖宾客后仅剩 ${people.length} 人`);
     const winners=sampleWithoutReplacement(people,rules.winnersPerRound);
     const rid=id();
     this.run(`INSERT INTO rounds(id,activity,pos,prompt,emoji,options,answers,prize,status,start)
@@ -242,7 +319,8 @@ export class Store {
     }
     return {id:a.id,name:a.name,mode:'lottery',phase,now,total:1,number:r?1:0,round,mine,
       rules:admin?rules:{mode:'lottery',winnersPerRound:rules.winnersPerRound},
-      ...(admin?{count}:{}),...(person?{nickname:person.nickname}:{})};
+      ...(admin?{count,eligible:this.lotteryPool(a.wedding??a.id).length}:{}),
+      ...(person?{nickname:person.nickname}:{})};
   }
   createMoney(body){
     const integer=(v,d,min,max)=>{v=v??d;if(!Number.isInteger(v)||v<min||v>max)fail(400,'数钞票规则超出范围');return v};
@@ -279,6 +357,7 @@ export class Store {
     });}finally{this.db.exec('PRAGMA synchronous=FULL')}
   }
   create(body){
+    if(body.weddingId!==undefined)return this.startGame(body);
     if(body.mode==='lottery')return this.createLottery(body);
     if(body.mode==='money')return this.createMoney(body);
     if(body.mode==='music')return this.createMusic(body);
@@ -308,7 +387,9 @@ export class Store {
     return this.tx(()=>{
       const a=this.activity(aid);
       if(a.finished)fail(409,'活动已结束');
+      if(a.wedding)fail(409,'请使用婚礼入场码');
       let p=this.get('SELECT id,nickname FROM people WHERE activity=? AND identity=?',aid,identity);
+      if(p&&this.rules(a).mode==='welcome'&&p.nickname!==nick)fail(409,'请使用本场婚礼首次入场的昵称');
       if(a.current>=0&&this.rules(a).mode==='lottery'&&p?.nickname!==nick)fail(409,'抽奖已开始，不能再入场或改名');
       if(this.all('SELECT id,nickname FROM people WHERE activity=?',aid).some(other=>other.id!==p?.id&&nicknameKey(other.nickname)===key))fail(409,'该昵称已被使用，请更换昵称后再加入');if(!p){if(this.get('SELECT count(*) AS n FROM people WHERE activity=?',aid).n>=this.rules(a).capacity)fail(409,'活动人数已满');p={id:id()};this.run('INSERT INTO people VALUES(?,?,?,?,?,?,?)',p.id,aid,identity,nick,null,null,Date.now())}else{this.run('UPDATE people SET nickname=? WHERE id=?',nick,p.id)}const token=id(32);this.run('DELETE FROM sessions WHERE expires<?',Date.now());this.run('INSERT INTO sessions VALUES(?,?,?)',hash(token),p.id,Date.now()+7*86400000);return {token,id:p.id}});
   }
@@ -318,7 +399,9 @@ export class Store {
   publicState(aid,person=null,admin=false){
     const a=this.activity(aid),now=Date.now(),rules=this.rules(a);let r=this.round(a);if(rules.mode==='money'&&r?.status==='ACTIVE'&&r.deadline<=now){this.tx(()=>this.settleMoney(a,r,now));r=this.round(a)}const phase=this.phase(a,r,now);
     const roster=[];
-    const count=admin?this.get('SELECT count(*) AS n FROM people WHERE activity=?',aid).n:undefined;
+    const count=admin?this.get('SELECT count(*) AS n FROM people WHERE activity=?',a.wedding??aid).n:undefined;
+    if(rules.mode==='welcome')return {id:aid,name:a.name,mode:'welcome',phase,now,rules,round:null,mine:[],
+      nickname:person?.nickname,...(admin?{count}:{})};
     if(rules.mode==='lottery')return this.lotteryState(a,r,phase,now,rules,person,admin,count);
     const total=this.get('SELECT count(*) AS n FROM rounds WHERE activity=?',aid).n;
     let round=null;
@@ -349,6 +432,7 @@ export class Store {
   }
   control(aid,action,body={}){this.settleDueMoney();return this.tx(()=>{const a=this.activity(aid),r=this.round(a),now=Date.now(),phase=this.phase(a,r,now);
     const rules=this.rules(a);
+    if(rules.mode==='welcome'||(a.wedding&&action==='delete'))fail(409,'请使用整场婚礼的清理功能');
     if(rules.mode==='lottery'){
       if(action==='claim'){
         if(!r||!['REVEALED','FINISHED'].includes(phase))fail(409,'尚未公布中奖结果');
@@ -370,6 +454,10 @@ export class Store {
   winners(aid){
     this.settleDueMoney();
     const a=this.activity(aid);
+    if(this.rules(a).mode==='welcome'){
+      const games=this.all('SELECT id,name FROM activities WHERE wedding=? ORDER BY rowid DESC',a.id);
+      return games.flatMap(game=>this.winners(game.id).map(w=>({...w,gameId:game.id,gameName:game.name})));
+    }
     if(this.rules(a).mode==='lottery'){
       const r=this.round(a);
       return r&&Date.now()>=r.start?this.lotteryWinners(r.id):[];

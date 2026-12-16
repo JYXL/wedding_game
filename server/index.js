@@ -137,16 +137,26 @@ const server=http.createServer(async(req,res)=>{
     if(m==='GET'&&p==='/api/admin/music/file'){requireAdmin(req);return audioFile(res,url.searchParams.get('name'))}
     const songDelete=/^\/api\/admin\/songs\/([a-f0-9]{24})$/.exec(p);if(m==='DELETE'&&songDelete){requireAdmin(req);return json(res,200,store.deleteSong(songDelete[1]))}
     if(m==='GET'&&p==='/api/admin/sample'){requireAdmin(req);return json(res,200,sampleQuestions)}
+    if(m==='POST'&&p==='/api/admin/wedding'){
+      requireAdmin(req);
+      await body(req,1024);
+      return json(res,200,store.wedding());
+    }
+    if(m==='DELETE'&&p==='/api/admin/wedding'){
+      requireAdmin(req);
+      const b=await body(req,1024);
+      return json(res,200,store.clearWedding(str(b.id,16,'婚礼编号')));
+    }
     if(m==='GET'&&p==='/api/admin/activities'){requireAdmin(req);return json(res,200,store.all('SELECT id,name,finished,created FROM activities ORDER BY created DESC'))}
     if(m==='POST'&&p==='/api/admin/activities'){requireAdmin(req);return json(res,201,store.create(await body(req)))}
     const av=/^\/api\/avatar\/([a-f0-9]{24})$/.exec(p);if(m==='GET'&&av){const x=store.get('SELECT avatar,avatar_type FROM people WHERE id=?',av[1]);if(!x?.avatar)fail(404,'头像不存在');return binary(res,x.avatar_type,x.avatar,'private, max-age=60')}
     const match=/^\/api\/activity\/([a-f0-9]{16})(?:\/(.*))?$/.exec(p);if(!match)fail(404,'Not found');const [,aid,action='state']=match;
     if(m==='GET'&&action==='music'){requireAdmin(req);const a=store.activity(aid),r=store.round(a);if(!r?.music||!['WAITING','ACTIVE'].includes(store.phase(a,r,Date.now())))fail(409,'当前没有待播放歌曲');const song=JSON.parse(r.music);if(song.kind==='local'){localAudio(musicDir,song.source);return json(res,200,{url:'/api/admin/music/file?name='+encodeURIComponent(song.source),local:true,roundId:r.id})}return json(res,200,{url:await resolvedUrl(song.source,song),local:false,roundId:r.id})}
-    if(m==='GET'&&action==='state'){const a=isAdmin(req);const person=token(req)&&!a?store.auth(token(req),aid):null;const s=store.publicState(aid,person,a);if(s.mode==='money')s.moneyAudio=moneyBgm.publicInfo();return json(res,200,s)}
+    if(m==='GET'&&action==='state'){const a=isAdmin(req);const person=token(req)&&!a?store.auth(token(req),aid):null;const s=store.liveState(aid,person,a);if(s.mode==='money')s.moneyAudio=moneyBgm.publicInfo();return json(res,200,s)}
     if(m==='GET'&&action.startsWith('image/')){const rid=action.slice(6),a=store.activity(aid),r=store.get('SELECT * FROM rounds WHERE activity=? AND id=?',aid,rid);if(!r?.image)fail(404,'图片不存在');const phase=store.phase(a,r,Date.now());if(!isAdmin(req)&&(r.pos!==a.current||!['ACTIVE','LOCKED','REVEALED'].includes(phase)))fail(403,'图片尚未公布');return binary(res,r.image_type,r.image,'private, max-age=60')}
     if(m==='POST'&&action==='join'){limit(req,'join',1000,60000);const b=await body(req,600000);store.activity(aid);const ident=await identity(b);return json(res,200,store.join(aid,ident,b))}
-    if(m==='POST'&&action==='swipe'){const person=store.auth(token(req),aid);rateKey('swipe:'+person.id,10,1000);const b=await body(req,2048);return json(res,200,store.swipe(aid,person,b,Date.now()))}
-    if(m==='POST'&&action==='answer'){const person=store.auth(token(req),aid);const b=await body(req,8192);const received=Date.now();return json(res,200,store.submit(aid,person,b,received))}
+    if(m==='POST'&&action==='swipe'){const person=store.auth(token(req),aid);rateKey('swipe:'+person.id,10,1000);const b=await body(req,2048);return json(res,200,store.swipe(store.liveId(aid),person,b,Date.now()))}
+    if(m==='POST'&&action==='answer'){const person=store.auth(token(req),aid);const b=await body(req,8192);const received=Date.now();return json(res,200,store.submit(store.liveId(aid),person,b,received))}
     if(m==='GET'&&action==='qr'){requireAdmin(req);if(local){store.activity(aid);return binary(res,'image/svg+xml',qrSvg(lanOrigin+'/play?id='+aid))}const q=await qr(aid);store.run('INSERT OR REPLACE INTO qr_codes VALUES(?,?,?)',aid,q.type,q.bytes);return binary(res,q.type,q.bytes)}
     if(m==='GET'&&action==='qr-public'){if(local){store.activity(aid);return binary(res,'image/svg+xml',qrSvg(lanOrigin+'/play?id='+aid))}const q=store.get('SELECT mime,data FROM qr_codes WHERE activity=?',aid);if(!q)fail(404,'尚未生成小程序码');return binary(res,q.mime,q.data)}
     if(m==='GET'&&action==='winners'){requireAdmin(req);return json(res,200,store.winners(aid))}

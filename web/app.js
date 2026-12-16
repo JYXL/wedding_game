@@ -1,4 +1,4 @@
-import {installLottery,renderLottery,prizeLabel} from './lottery.js';
+import {installLotterySound,installLottery,renderLottery,prizeLabel} from './lottery.js';
 import {installMoneyPresentation} from './money-audio.js';
 import {moneyPanel,installMoney} from './money.js';
 import {installMusic} from './music-admin.js';
@@ -18,6 +18,12 @@ const phases={LOBBY:'等待入场',WAITING:'等待主持人开始',COUNTDOWN:'�
 function renderCommon(s,admin=false){document.body.classList.toggle('money-active',s.mode==='money'&&s.phase==='ACTIVE');$('title').textContent=s.name;document.title=s.name+' · YU & LAO WEDDING GAMES';
   if(s.mode==='lottery')return renderLottery(s,admin,el);
   delete $('roundView').dataset.lottery;
+  if(s.mode==='welcome'){
+    $('stats').textContent='一次扫码 · 全场参与';
+    $('roundView').replaceChildren(el('div','♡','welcome-heart'),el('h2',s.nickname?s.nickname+'，欢迎入场！':'今天，和我们一起庆祝'),
+      el('p',s.nickname?'请保持此页面打开，游戏开始时将自动切换。':'扫描右上角二维码，加入婚礼互动。','muted'));
+    return;
+  }
   $('stats').textContent=(admin?`${s.count}/${s.rules.capacity} 人已入场 · `:'')+`第 ${s.number}/${s.total} ${s.mode==='money'?'轮':s.mode==='music'?'首':'题'}`;const panel=$('roundView');panel.replaceChildren(el('div',(s.mode==='money'&&s.phase==='ACTIVE'?'数钞票进行中':s.mode==='money'&&s.phase==='COUNTDOWN'?'准备开始':phases[s.phase]||s.phase),'tag'));const r=s.round;
   if(s.phase==='FINISHED'&&s.mode!=='money'){panel.append(el('div','感谢参与！','big'));return}
   if(!r||(!admin&&s.phase==='WAITING')){panel.append(el('h2','准备好了吗？'),el('p',s.mode==='money'?'向上滑动钞票 · 等待主持人开始':'请等待主持人开始抢答','muted'));return}
@@ -33,40 +39,73 @@ function loop(fn,interval=700){let stopped=false;async function tick(){if(stoppe
 function csv(rows){const cell=v=>'"'+String(v??'').replace(/^[=+\-@\t\r]/,"'$&").replaceAll('"','""')+'"';return '\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n')}
 function download(data,name,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function fileData(file){return new Promise((resolve,reject)=>{const fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=reject;fr.readAsDataURL(file)})}
-async function admin(){let stop=()=>{},qrBlob=null,lastRecords=[],lastKey='',lastState=null;const editors=$('editors');const moneyBgmAdmin=installMoneyBgmAdmin({api,getAuth:()=>auth});const music=installMusic({api,getAuth:()=>auth,getAid:()=>aid,notice,refresh,list,openActivity,el,btn});
+async function admin(){let stop=()=>{},qrBlob=null,lastRecords=[],lastKey='',lastState=null;const editors=$('editors');const moneyBgmAdmin=installMoneyBgmAdmin({api,getAuth:()=>auth});const music=installMusic({api,notice,refresh,startGame,el,btn});
   function editor(q={}){const box=el('div','','question-editor');const fields={};for(const [key,label,val] of [['prompt','题干',q.prompt||'看表情猜成语'],['emoji','表情（也可使用图片）',q.emoji||''],['answers','正确答案/同义词，每行一个',(q.answers||[]).join('\n')]]){box.append(el('label',label));const x=el(['options','answers'].includes(key)?'textarea':'input');x.value=val;if(x.tagName==='TEXTAREA')x.rows=3;box.append(x);fields[key]=x}const file=el('input');file.type='file';file.accept='image/png,image/jpeg,image/webp';box.append(el('label','图片（可选，≤800 KB）'),file,btn('移除此题',()=>box.remove(),'danger'));box.read=async()=>{const lines=s=>s.split('\n').map(x=>x.trim()).filter(Boolean);const v={prompt:fields.prompt.value,emoji:fields.emoji.value,options:[],answers:lines(fields.answers.value),prize:'婚礼礼品'};if(file.files[0]){if(file.files[0].size>800000)throw Error('图片超过 800 KB');v.image=await fileData(file.files[0])}return v};editors.append(box)}
-  async function list(){const rows=await api('/api/admin/activities');$('activities').replaceChildren(...rows.map(x=>{const o=el('option',x.name+' · '+new Date(x.created).toLocaleString()+' · '+x.id.slice(-6)+(x.finished?'（已结束）':''));o.value=x.id;return o}));if(aid)$('activities').value=aid}
-  let lottery=false;
+  let live=null,switching=false;
+  const tiles=[...document.querySelectorAll('.tile')];
+  function selectMode(mode){
+    for(const tile of tiles){
+      const selected=mode===tile.dataset.mode;
+      tile.setAttribute('aria-expanded',String(selected));
+      show(tile.getAttribute('aria-controls'),selected);
+    }
+    if(mode)$(mode+'Setup').scrollIntoView({block:'nearest'});
+  }
+  for(const tile of tiles)tile.onclick=()=>selectMode(tile.getAttribute('aria-expanded')==='true'?null:tile.dataset.mode);
+  for(const close of document.querySelectorAll('.closeSetup'))close.onclick=()=>selectMode(null);
+  const activityPath=(id,action)=>`/api/activity/${id}/${action}`;
+  const startError=e=>{
+    notice(e.message,true);
+    $('notice').scrollIntoView({block:'center'});
+  };
+  async function startGame(config){
+    if(!live||switching)throw Error('正在同步现场，请稍候');
+    if(['COUNTDOWN','ACTIVE','LOCKED'].includes(live.phase))throw Error('请先结束并公布当前轮次，再切换游戏');
+    if(live.mode!=='welcome'&&live.phase!=='FINISHED'&&!confirm(`结束当前「${live.name}」并切换游戏？入场码和中奖记录将保留。`))return false;
+    switching=true;
+    try{
+      music.reset();
+      const v=await api('/api/admin/activities','POST',{...config,weddingId:aid,previousId:live.id});
+      selectMode(null);
+      await refresh();
+      notice(v.name+'已就绪，宾客端和大屏将自动切换');
+      $('control').scrollIntoView({block:'nearest'});
+      return true;
+    }finally{switching=false}
+  }
   async function loadRecords(){
     const current=aid;
     const records=await api(path('winners'));
     if(current!==aid)return;
     lastRecords=records;
     const t=el('table'),tr=el('tr');
-    const columns=lottery?['昵称','奖品','领奖']:['轮次','名次','昵称','礼品','用时 / 钞票张数','领奖'];
+    const columns=['游戏','轮次','名次','昵称','奖品','用时 / 张数','领奖'];
     columns.forEach(v=>tr.append(el('th',v)));
     t.append(tr);
     for(const w of records){
       const row=el('tr');
-      const cells=lottery?[w.nickname,prizeLabel(w)]:
-        [w.number,w.rank,w.nickname,w.prize,w.score!=null?w.score+' 张':(w.elapsedMs/1000).toFixed(3)+'s'];
+      const cells=[w.gameName,w.number??'—',w.rank??'—',w.nickname,prizeLabel(w),
+        w.kind?'—':w.score!=null?w.score+' 张':(w.elapsedMs/1000).toFixed(3)+'s'];
       cells.forEach(v=>row.append(el('td',String(v))));
       const td=el('td');
       td.append(w.claimed?el('span','已领取','ok'):btn('确认领取',async()=>{
         if(current!==aid)return;
-        await api(path('control/claim'),'POST',{awardId:w.awardId});
+        await api(activityPath(w.gameId,'control/claim'),'POST',{awardId:w.awardId});
         await loadRecords();
       }));
       row.append(td);t.append(row);
     }
-    $('winners').replaceChildren(t);
+    $('winners').replaceChildren(records.length?t:el('p','获奖后，宾客昵称和奖品将显示在这里。','muted'));
+    $('export').disabled=!records.length;
   }
   function actions(s){
-    const short=lottery&&s.count<s.rules.winnersPerRound;
+    const lottery=s.mode==='lottery';
+    const short=lottery&&s.eligible<s.rules.winnersPerRound;
     const k=[s.id,s.phase,s.number,short].join('-');
     if(lastKey===k)return;
     lastKey=k;
-    const labels={draw:'开始抽奖',next:s.mode==='money'?'加载下一轮':'加载下一题',start:s.mode==='money'?'开始数钞票':'开始抢答',stop:'结束本轮',reveal:'公布结果',finish:'结束活动',delete:'删除活动及个人数据'};
+    if(s.mode==='welcome')return $('actions').replaceChildren();
+    const labels={draw:'开始抽奖',next:s.mode==='money'?'加载下一轮':'加载下一题',start:s.mode==='money'?'开始数钞票':'开始抢答',stop:'结束本轮',reveal:'公布结果',finish:'结束活动'};
     const allowed=[];
     if(lottery){
       if(s.phase==='LOBBY')allowed.push('draw');
@@ -77,54 +116,74 @@ async function admin(){let stop=()=>{},qrBlob=null,lastRecords=[],lastKey='',las
       if(s.phase==='LOCKED')allowed.push('reveal');
     }
     if(['LOBBY','WAITING','REVEALED'].includes(s.phase))allowed.push('finish');
-    if(s.phase==='FINISHED')allowed.push('delete');
     $('actions').replaceChildren(...allowed.map(a=>{
       const button=btn(labels[a],async()=>{
-        if(s.id!==aid)return;
-        if(['finish','delete'].includes(a)&&!confirm(labels[a]+'？'))return;
-        if(a==='draw'&&!confirm(`确定抽出 ${s.rules.winnersPerRound} 人？开奖后停止入场，不能重抽。`))return;
+        if(s.id!==live?.id)return;
+        if(a==='finish'&&!confirm(labels[a]+'？'))return;
+        if(a==='draw'&&!confirm(`确定抽出 ${s.rules.winnersPerRound} 人？本轮不含已获奖宾客，开奖后不能重抽。`))return;
         if(a==='start'&&s.mode==='music')await music.start(s);
-        else {await api(path('control/'+a),'POST',{});if(a==='stop')music.stop()}
-        if(a==='delete'){stop();aid='';show('control',false);show('records',false);await list();return}
+        else {await api(activityPath(s.id,'control/'+a),'POST',{});if(a==='stop')music.stop()}
         await refresh();
-      },['delete','finish','stop'].includes(a)?'danger':'');
+      },['finish','stop'].includes(a)?'danger':'');
       button.disabled=a==='draw'&&short;
       return button;
     }));
   }
+  let revision=0;
   async function refresh(){
-    const current=aid;
+    const current=aid,seq=++revision;
     const s=await api(path());
-    if(current!==aid)return;
-    lottery=s.mode==='lottery';
+    if(current!==aid||seq!==revision)return;
+    live=s;show('control',s.mode!=='welcome');
+    const lottery=s.mode==='lottery';
+    $('attendance').textContent=`${s.count} 人已入场`;
+    for(const tile of tiles){
+      const active=tile.dataset.mode===s.mode&&s.phase!=='FINISHED';
+      tile.classList.toggle('on-air',active);
+      tile.querySelector('span').textContent=active?'● 当前游戏':'进入设置 ›';
+    }
     renderCommon(s,true);
     music.update(s);moneyBgmAdmin.update(s);
-    if(lottery){
-      const missing=s.rules.winnersPerRound-s.count;
+    if(s.mode==='welcome'){
+      $('ruleHint').textContent='';
+    }else if(lottery){
+      const missing=s.rules.winnersPerRound-s.eligible;
       $('ruleHint').textContent=s.phase==='LOBBY'?
-        (missing>0?`还需 ${missing} 人入场才能开奖`:'人数已足，确认宾客到齐后即可开奖。'):
-        (s.round?'入场已截止，每人最多中一次。':'活动已结束。');
+        `已排除 ${s.count-s.eligible} 位获奖宾客 · 可抽 ${s.eligible} 人`+(missing>0?` · 还差 ${missing} 人`:''):
+        (s.round?'本轮名单已锁定，下一轮会自动排除所有已中奖宾客。':'本轮已结束。');
     }else{
       $('ruleHint').textContent=s.mode==='money'?`每轮 ${s.rules.seconds} 秒 · ${s.rules.denomination} 喜币/张 · 前三名获奖 · 可提前结束。`:s.mode==='music'?'随机3首 · 单次播放 · 前三名、主持人结束或歌曲播完即结束。':'开题准备3秒 · 随机5题 · 不限时 · 主持人结束本轮。';
     }
     actions(s);
-    const key=s.phase+'-'+s.number+'-'+(lottery?'':(s.round?.winners||[]).map(w=>w.awardId).join(','));
+    const key=s.id+'-'+s.phase+'-'+s.number+'-'+(lottery?'':(s.round?.winners||[]).map(w=>w.awardId).join(','));
     if(lastState!==key){await loadRecords();if(current===aid)lastState=key}
   }
-  installLottery(async config=>{
-    music.reset();
-    const v=await api('/api/admin/activities','POST',config);
-    aid=v.id;await list();await openActivity();
-    notice('随机抽奖活动创建成功');
-  });
-  async function openActivity(){if(!$('activities').value)throw Error('请先创建活动');music.reset();stop();aid=$('activities').value;lastKey='';lastState=null;if(qrBlob)URL.revokeObjectURL(qrBlob);qrBlob=null;show('qrImage',false);$('qrDownload').disabled=true;show('control');show('records');const links=$('links');links.replaceChildren();for(const [p,label] of [['/screen','打开现场大屏'],...(demo?[['/play',local?'打开手机参与端':'打开浏览器参与端（演示）']]:[])]){const a=el('a',label,'button secondary');a.href=(local&&p==='/play'?lanOrigin:'')+p+'?id='+aid;a.target='_blank';a.rel='noopener';links.append(a,document.createTextNode(' '))}await refresh();stop=loop(refresh,750)}
+  installLottery(startGame);
+  async function openWedding(entry){
+    stop();
+    aid=entry.id;
+    live=null;lastKey='';lastState=null;
+    if(qrBlob)URL.revokeObjectURL(qrBlob);
+    qrBlob=null;show('qrPanel',false);$('qrDownload').disabled=true;
+    const links=$('links');
+    links.replaceChildren();
+    for(const [p,label] of [['/screen','打开现场大屏'],...(demo?[['/play','手机参与端']]:[])]){
+      const a=el('a',label,p==='/screen'?'button':'button secondary');
+      a.href=(local&&p==='/play'?lanOrigin:'')+p+'?id='+aid;
+      a.target='_blank';a.rel='noopener';links.append(a);
+    }
+    await refresh();
+    show('records');
+    stop=loop(refresh,750);
+    if(!local)await loadQR(false);
+  }
   async function activateAdmin(){
     auth='';
     await api('/api/admin/session','GET',undefined,'');
     const h=await api('/health','GET',undefined,'');demo=h.demo;local=h.local;lanOrigin=h.lanOrigin;
-    await list();
-    $('qr').textContent=local?'生成入场码':'生成微信小程序码';$('qrDownload').textContent=local?'保存入场码':'保存小程序码';
-    show('loginSection',false);show('manage');notice('已恢复管理员登录');
+    await openWedding(await api('/api/admin/wedding','POST',{}));
+    $('qr').textContent=local?'查看入场码':'查看小程序码';$('qrDownload').textContent=local?'保存入场码':'保存小程序码';
+    show('loginSection',false);show('manage');if(local)notice();
     await music.loadLibrary();await moneyBgmAdmin.load();
     if(!editors.children.length){for(const q of await api('/api/admin/sample'))editor(q)}
   }
@@ -136,19 +195,44 @@ async function admin(){let stop=()=>{},qrBlob=null,lastRecords=[],lastKey='',las
   }catch(e){auth='';notice(e.message,true)}};
   $('logout').onclick=async()=>{try{await api('/api/admin/session','DELETE',undefined,'')}catch{}stop();auth='';aid='';show('control',false);show('records',false);show('manage',false);show('loginSection',true);$('secret').value='';notice('已退出管理员登录')};
   try{await activateAdmin()}catch{auth='';show('loginSection',true)}
-  $('refresh').onclick=()=>list().catch(e=>notice(e.message,true));$('open').onclick=()=>openActivity().catch(e=>notice(e.message,true));$('sample').onclick=async()=>{try{editors.replaceChildren();for(const q of await api('/api/admin/sample'))editor(q)}catch(e){notice(e.message,true)}};$('addq').onclick=()=>editor();
-  $('create').onclick=async()=>{try{const questions=await Promise.all([...editors.children].map(x=>x.read()));const v=await api('/api/admin/activities','POST',{name:'表情包大作战',capacity:+$('capacity').value,wedding:true,autoReveal:$('auto').checked,questions});aid=v.id;await list();await openActivity();notice('活动创建成功')}catch(e){notice(e.message,true)}};
-  $('createMoney').onclick=async()=>{try{const v=await api('/api/admin/activities','POST',{mode:'money',capacity:+$('moneyCapacity').value,seconds:+$('moneySeconds').value,rounds:+$('moneyRounds').value,denomination:+$('moneyDenomination').value});aid=v.id;await list();await openActivity();notice('数钞票活动创建成功')}catch(e){notice(e.message,true)}};
-  $('qr').onclick=async()=>{try{const r=await fetch(path('qr'),{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error((await r.json()).error);if(qrBlob)URL.revokeObjectURL(qrBlob);qrBlob=URL.createObjectURL(await r.blob());$('qrImage').src=qrBlob;show('qrImage');$('qrDownload').disabled=false;notice(local?'入场码生成成功':'小程序码生成成功，大屏可显示')}catch(e){notice(e.message,true)}};
+  $('clearWedding').onclick=async()=>{
+    if(!confirm('将永久清除本场全部宾客、游戏和中奖记录，并更换入场码。请确认已导出所需记录。继续吗？'))return;
+    try{
+      music.reset();
+      await openWedding(await api('/api/admin/wedding','DELETE',{id:aid}));
+      selectMode(null);notice('已更新入场码，请重新打开大屏');
+    }catch(e){startError(e)}
+  };
+  $('sample').onclick=async()=>{try{editors.replaceChildren();for(const q of await api('/api/admin/sample'))editor(q)}catch(e){notice(e.message,true)}};$('addq').onclick=()=>editor();
+  $('create').onclick=async()=>{
+    try{
+      const questions=await Promise.all([...editors.children].map(x=>x.read()));
+      await startGame({capacity:+$('capacity').value,wedding:true,autoReveal:$('auto').checked,questions});
+    }catch(e){startError(e)}
+  };
+  $('createMoney').onclick=()=>startGame({mode:'money',capacity:+$('moneyCapacity').value,seconds:+$('moneySeconds').value,
+    rounds:+$('moneyRounds').value,denomination:+$('moneyDenomination').value}).catch(startError);
+  async function loadQR(display){
+    try{
+      const current=aid;
+      const r=await fetch(path('qr'),{credentials:'same-origin',cache:'no-store'});
+      if(!r.ok)throw Error((await r.json()).error);
+      const blob=await r.blob();
+      if(current!==aid)return;
+      if(qrBlob)URL.revokeObjectURL(qrBlob);
+      qrBlob=URL.createObjectURL(blob);$('qrImage').src=qrBlob;
+      show('qrPanel',display);$('qrDownload').disabled=false;
+    }catch(e){notice(e.message,true)}
+  }
+  $('qr').onclick=()=>qrBlob?show('qrPanel',$('qrPanel').classList.contains('hidden')):loadQR(true);
   $('qrDownload').onclick=()=>{if(qrBlob){const a=el('a');a.href=qrBlob;a.download=local?`lan-${aid}.svg`:`wechat-${aid}.png`;a.click()}};
   $('export').onclick=async()=>{
     try{
       const current=aid;
       await loadRecords();
       if(current!==aid)return;
-      const rows=lottery?
-        [['昵称','奖品类型','奖品','已领取'],...lastRecords.map(w=>[w.nickname,w.kind==='gift'?'婚礼礼品':'红包',w.prize,w.claimed?'是':'否'])]:
-        [['轮次','名次','昵称','礼品','用时毫秒','钞票张数','已领取'],...lastRecords.map(w=>[w.number,w.rank,w.nickname,w.prize,w.elapsedMs,w.score??'',w.claimed?'是':'否'])];
+      const rows=[['游戏','轮次','名次','昵称','奖品类型','奖品','用时毫秒','钞票张数','已领取'],
+        ...lastRecords.map(w=>[w.gameName,w.number,w.rank,w.nickname,w.kind==='redPacket'?'红包':'婚礼礼品',w.prize,w.elapsedMs,w.score,w.claimed?'是':'否'])];
       download(csv(rows),`winners-${aid}.csv`,'text/csv;charset=utf-8');
     }catch(e){notice(e.message,true)}
   };
@@ -156,10 +240,11 @@ async function admin(){let stop=()=>{},qrBlob=null,lastRecords=[],lastKey='',las
 async function screen(){
   if(!aid)return notice('缺少活动 ID',true);
   const presentation=installMoneyPresentation({screen:true,hint:$('moneyAudioHint')});
+  const lotterySound=installLotterySound($('lotteryAudioHint'));
   $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
   const h=await api('/health');
   if(h.local){
-    $('qrHint').textContent=h.public?'扫码入场 · 使用互联网':'连接现场 Wi-Fi 后扫码入场';
+    $('qrHint').textContent=h.public?'扫码入场':'连现场 Wi-Fi 扫码';
     $('joinLink').textContent=h.lanOrigin+'/play?id='+aid;
   }
   let qrReady=false,lastQr=0,loginRequired=false;
@@ -167,8 +252,8 @@ async function screen(){
     const s=await api(path());
     renderCommon(s);
     presentation.update(s);
-    const lobby=['LOBBY','WAITING'].includes(s.phase);
-    if(lobby&&!qrReady&&Date.now()-lastQr>4000){
+    lotterySound.update(s);
+    if(!qrReady&&Date.now()-lastQr>4000){
       lastQr=Date.now();
       const r=await fetch(path('qr-public'),{credentials:'same-origin'});
       loginRequired=r.status===401||r.status===403;
@@ -177,8 +262,8 @@ async function screen(){
         qrReady=true;
       }
     }
-    show('qrBox',lobby&&qrReady);
-    if(lobby&&loginRequired)notice('请在同一浏览器重新登录主持人后台，再打开现场大屏',true);
+    show('qrBox',qrReady);
+    if(loginRequired)notice('请在同一浏览器重新登录主持人后台，再打开现场大屏',true);
     else notice();
   },650);
 }
@@ -218,19 +303,48 @@ async function play(){
     answerBox.append(btn('⚡ 立即抢答',submit));
   }
   let revision=0,applied=0;
-  async function tick(){const seq=++revision,s=await api(path());if(seq<applied)return;applied=seq;state=s;renderCommon(s);presentation.update(s);renderAnswers(s);
+  async function tick(){
+    const seq=++revision,s=await api(path());
+    if(seq<applied)return;
+    applied=seq;
+    if(state?.id!==s.id){
+      money.clear();feedback();window.scrollTo(0,0);
+      roundId='';selected='';pending=null;answerBox.dataset.mode='';
+    }
+    notice();state=s;renderCommon(s);presentation.update(s);renderAnswers(s);
+    $('mineTitle').textContent='我的奖品';
+    if(s.history){
+      $('mine').replaceChildren(...(s.history.length?s.history.map(w=>
+        el('p',`${w.name}${w.rank?' · 第 '+w.number+' 轮 · 第 '+w.rank+' 名':''} · ${prizeLabel(w)} · ${w.claimed?'已领取':'待领取'}`,'ok')):[el('p','暂无奖品','muted')]));
+      return;
+    }
     if(s.mode==='lottery'){
-      notice();
-      $('mineTitle').textContent='我的奖品';
       const prize=s.mine[0];
       $('mine').replaceChildren(prize?
         el('p',prizeLabel(prize)+' · '+(prize.claimed?'已领取':'待领取'),'ok'):
         el('p',s.phase==='LOBBY'||s.phase==='COUNTDOWN'?'等待开奖':'暂无奖品','muted'));
       return;
     }
-    $('mine').replaceChildren(...(s.mine.length?s.mine.map(w=>el('p',`第 ${w.number} ${s.mode==='money'?'轮':s.mode==='music'?'首':'题'} · 第 ${w.rank} 名 · 婚礼礼品 · ${w.claimed?'已领取':'待领取'}`,'ok')):[el('p','暂无婚礼礼品','muted')]))}
+    $('mine').replaceChildren(...(s.mine.length?s.mine.map(w=>el('p',`第 ${w.number} ${s.mode==='money'?'轮':s.mode==='music'?'首':'题'} · 第 ${w.rank} 名 · 婚礼礼品 · ${w.claimed?'已领取':'待领取'}`,'ok')):[el('p','暂无奖品','muted')]))}
   $('joinBtn').onclick=async()=>{const b=$('joinBtn');if(b.disabled)return;b.disabled=true;try{const v=await api(path('join'),'POST',{demoId,nickname:$('nickname').value,consent:$('consent').checked},'');auth=v.token;localStorage.setItem(tokenKey,auth);show('join',false);show('game');notice('入场成功');loop(tick,600)}catch(e){notice(e.message,true);if(e.status===409)$('nickname').focus()}finally{b.disabled=false}};
-  try{const initial=await api(path(),'GET',undefined,'');$('title').textContent=initial.name;document.title=initial.name+' · YU & LAO WEDDING GAMES'}catch(e){notice(e.message,true)}
-  const saved=localStorage.getItem(tokenKey);if(saved){try{auth=saved;await tick();show('join',false);show('game');loop(tick,600)}catch(e){localStorage.removeItem(tokenKey);auth='';notice('请重新入场',true)}}
+  const saved=localStorage.getItem(tokenKey);
+  if(saved){
+    auth=saved;
+    show('join',false);show('game');
+    const stop=loop(async()=>{
+      try{await tick()}
+      catch(e){
+        // Keep the admission token across temporary network failures.
+        if(e.status!==401)throw e;
+        stop();localStorage.removeItem(tokenKey);auth='';
+        show('game',false);show('join');notice('请重新入场',true);
+      }
+    },600);
+    return;
+  }
+  try{
+    const initial=await api(path(),'GET',undefined,'');
+    $('title').textContent=initial.name;document.title=initial.name+' · YU & LAO WEDDING GAMES';
+  }catch(e){notice(e.message,true)}
 }
 const page=document.body.dataset.page;if(page==='admin')admin();else if(page==='screen')screen();else if(page==='play')play();

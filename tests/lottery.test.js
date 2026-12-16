@@ -99,3 +99,61 @@ test('all red packets and all custom gifts work without a three-winner limit',t=
   const quiz=s.create({}).id;
   assert.throws(()=>s.control(quiz,'draw'),{status:400});
 });
+
+test('one wedding keeps its guests, skips all previous winners across modes and resets explicitly',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'wg-wedding-'));
+  const db=join(dir,'store.db');
+  let s=new Store(db);
+  t.after(()=>{s.close();rmSync(dir,{recursive:true,force:true})});
+  const weddingId=s.wedding().id;
+  const start=config=>s.create({...config,weddingId,previousId:s.liveId(weddingId)}).id;
+  const admin=()=>s.liveState(weddingId,null,true);
+  const people=Array.from({length:5},(_,i)=>enter(s,weddingId,i));
+  assert.equal(admin().mode,'welcome');
+  assert.equal(admin().count,5);
+  for(let i=0;i<3;i++)s.saveSong({title:'歌曲'+i,artist:'歌手',kind:'url',source:'MUSIC_URL_DEMO',durationMs:12000,answers:['歌曲'+i]});
+  for(const [i,mode] of ['emoji','music','money'].entries()){
+    const game=start({mode});
+    assert.equal(admin().mode,mode);
+    assert.equal(admin().count,5);
+    assert.throws(()=>enter(s,game,6),{status:409});
+    s.control(game,'next');
+    const r=s.round(s.activity(game));
+    s.control(game,'start',{roundId:r.id,durationMs:12000});
+    assert.throws(()=>start({mode:'lottery',slots:1}),{status:409});
+    s.run('UPDATE rounds SET start=? WHERE id=?',Date.now()-5000,r.id);
+    const payload={roundId:r.id,requestId:'first'};
+    if(mode==='money')s.swipe(game,people[i],{...payload,count:3});
+    else s.submit(game,people[i],{...payload,answer:JSON.parse(r.answers)[0]},Date.now());
+    s.control(game,'stop');
+    assert.equal(s.winners(game).length,1);
+    if(i===0)s.control(game,'claim',{awardId:s.winners(game)[0].awardId});
+  }
+  assert.throws(()=>start({mode:'lottery',slots:1,capacity:4}),{status:409});
+  assert.equal(admin().phase,'REVEALED');
+  const oversized=start({mode:'lottery',slots:3});
+  assert.equal(admin().eligible,2);
+  assert.throws(()=>s.control(oversized,'draw'),{status:409});
+  const first=start({mode:'lottery',slots:1});
+  assert.throws(()=>s.create({weddingId,previousId:oversized,mode:'money'}),{status:409});
+  s.control(first,'draw');
+  assert.equal(s.winners(weddingId).length,3);
+  assert.equal(s.liveState(weddingId,people[0]).history[0].claimed,1);
+  for(const person of people.slice(3))assert.deepEqual(s.liveState(weddingId,person).history,[]);
+  reveal(s,first);
+  s.close();s=new Store(db);
+  assert.equal(s.wedding().id,weddingId);
+  assert.equal(enter(s,weddingId,0).id,people[0].id);
+  const second=start({mode:'lottery',slots:1});
+  assert.equal(admin().eligible,1);
+  s.control(second,'draw');
+  enter(s,weddingId,5); // A late guest is eligible for the next draw only.
+  reveal(s,second);
+  assert.equal(admin().eligible,1);
+  assert.deepEqual(s.winners(weddingId).map(x=>x.nickname).sort(),people.map(x=>x.nickname).sort());
+  assert.throws(()=>s.clearWedding(weddingId),{status:409});
+  s.control(second,'finish');
+  assert.notEqual(s.clearWedding(weddingId).id,weddingId);
+  assert.equal(s.get('SELECT count(*) n FROM people').n,0);
+  assert.equal(s.get('SELECT count(*) n FROM lottery_awards').n,0);
+});
