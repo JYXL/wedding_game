@@ -27,6 +27,38 @@ with sync_playwright() as pw:
           } finally { URL.revokeObjectURL(url); }
         }''', module)
         print('PASS: Chromium OfflineAudioContext loop excludes first five seconds:', result)
+        bounded = page.evaluate('''async code => {
+          const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+          try {
+            const {createSound}=await import(url);
+            const rate=8000,ctx=new OfflineAudioContext(1,rate*10,rate);
+            const buffer=ctx.createBuffer(1,rate*12,rate);
+            const samples=buffer.getChannelData(0);
+            samples.fill(-.5);
+            samples.fill(.25,5*rate,6*rate);
+            samples.fill(.75,6*rate,7.5*rate);
+            const original=window.AudioContext,fetch=window.fetch;
+            try {
+              window.AudioContext=class {
+                state='running';destination=ctx.destination;
+                createGain(){return ctx.createGain()}
+                createBufferSource(){return ctx.createBufferSource()}
+                async decodeAudioData(){return buffer}
+              };
+              window.fetch=async()=>new Response('');
+              const sound=createSound(['bgm']);
+              sound.setBackgroundStart(5);
+              sound.setBackgroundEnd(7.5);
+              await sound.unlock();
+              sound.background();
+              const output=(await ctx.startRendering()).getChannelData(0);
+              if(output.some((sample,i)=>Math.abs(sample-(i%(rate*2.5)<rate ? .25 : .75)*.65)>.001))
+                throw Error('Samples outside selected [5, 7.5) interval');
+              return output.length/(rate*2.5);
+            } finally {window.AudioContext=original;window.fetch=fetch}
+          } finally {URL.revokeObjectURL(url)}
+        }''',module)
+        print('PASS: four sample-checked loops of [5, 7.5):',bounded)
         # The bundled MP3 has about three seconds of encoded silence after the music.
         music = base64.b64encode((root/'web/audio/wedding-bgm.mp3').read_bytes()).decode()
         levels = page.evaluate('''async ([code,mp3]) => {

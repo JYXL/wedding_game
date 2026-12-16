@@ -47,30 +47,45 @@
     </nav>
     <section id="emojiSetup" class="setup hidden">
       <div class="row between"><h2>表情包大作战</h2><button class="plain closeSetup">收起设置 ↑</button></div>
-      <div class="grid"><div><label>人数上限</label><input id="capacity" type="number" min="1" max="500" value="300"></div><div><label>答题规则</label><p>不限时 · 不限答错次数 · 主持人结束本轮</p></div><div><label>中奖规则</label><p>每题前三名 · 跨题不限次数</p></div></div><label><input id="auto" type="checkbox" checked> 主持人结束本轮后自动公布结果</label><div class="row"><button class="secondary" id="sample">恢复12道婚礼题库</button><button class="secondary" id="addq">添加一道题</button></div><details class="edit-bank"><summary>查看与编辑题库</summary><div id="editors"></div></details><button id="create">随机抽取5题并创建活动</button>
+      <div class="grid"><div>
+        <label for="questionCount">随机抽取题数</label>
+        <input id="questionCount" type="number" min="1" max="50" value="5" required>
+        <small id="questionPool"></small>
+      </div><div><label>答题规则</label><p>不限时 · 不限答错次数 · 主持人结束本轮</p></div><div><label>中奖规则</label><p>每题前三名 · 跨题不限次数</p></div></div><label><input id="auto" type="checkbox" checked> 主持人结束本轮后自动公布结果</label><div class="row"><button class="secondary" id="sample">恢复12道婚礼题库</button><button class="secondary" id="addq">添加一道题</button></div><details class="edit-bank"><summary>查看与编辑题库</summary><div id="editors"></div></details><button id="create">随机抽取5题并创建活动</button>
     </section>
     <section id="musicSetup" class="setup hidden">
       <div class="row between"><h2>听歌识曲</h2><button class="plain closeSetup">收起设置 ↑</button></div>
-      <p>随机3首 · 每首前三名 · 从头播放一次 · 前三名、歌曲结束或主持人结束即公布结果。</p><form id="musicForm"><label>歌曲名</label><input id="songTitle" maxlength="100"><label>演唱者</label><input id="songArtist" maxlength="100"><label>资源平台</label><select id="songPlatform"><option value="local">本地文件</option><option value="netease">网易云音乐</option><option value="qq">QQ 音乐 / 腾讯音乐</option></select><div id="localSource"><label for="songFile">选择本地文件（最多32 MiB，试听后录入时上传）</label><input id="songFile" type="file" accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,.webm"></div><div id="onlineSource" class="hidden"><button type="button" id="searchSong" class="secondary">搜索歌曲</button><p class="muted">搜索启动终端配置的授权曲库或搜索服务，选择结果后试听。</p><div id="searchResults" role="status"></div></div><button type="button" id="previewSong" class="secondary">加载试听 / 检查资源</button><audio id="previewAudio" controls preload="none"></audio><label><input type="checkbox" id="confirmed"> 已试听，确认歌曲、完整时长及现场播放授权</label><button type="button" id="saveSong" disabled>录入歌曲</button></form><div id="musicNotice" role="status" class="message"></div><p id="musicCount"></p><div id="songList"></div><label>人数上限</label><input id="musicCapacity" type="number" min="1" max="500" value="300"><button id="createMusic">随机抽取3首并创建听歌识曲活动</button>
+      <div class="row draw-settings">
+        <div><label for="songCount">随机抽取歌曲数</label>
+          <input id="songCount" type="number" min="1" value="3" required></div>
+        <button id="createMusic">随机抽取3首并创建活动</button>
+        <small id="musicCount"></small>
+      </div>
+      <p>每首前三名 · 从头播放一次 · 前三名、歌曲结束或主持人结束即公布结果。</p><form id="musicForm"><label>歌曲名</label><input id="songTitle" maxlength="100"><label>演唱者</label><input id="songArtist" maxlength="100"><label>资源平台</label><select id="songPlatform"><option value="local">本地文件</option><option value="netease">网易云音乐</option><option value="qq">QQ 音乐 / 腾讯音乐</option></select><div id="localSource"><label for="songFile">选择本地文件（最多32 MiB，试听后录入时上传）</label><input id="songFile" type="file" accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,.webm"></div><div id="onlineSource" class="hidden"><button type="button" id="searchSong" class="secondary">搜索歌曲</button><p class="muted">搜索启动终端配置的授权曲库或搜索服务，选择结果后试听。</p><div id="searchResults" role="status"></div></div><button type="button" id="previewSong" class="secondary">加载试听 / 检查资源</button><audio id="previewAudio" controls preload="none"></audio><label><input type="checkbox" id="confirmed"> 已试听，确认歌曲、完整时长及现场播放授权</label><button type="button" id="saveSong" disabled>录入歌曲</button></form><div id="musicNotice" role="status" class="message"></div><div id="songList"></div>
     </section>
     <section id="moneySetup" class="setup hidden">
       <div class="row between"><h2>数钞票</h2><button class="plain closeSetup">收起设置 ↑</button></div>
-      <div class="panel"><button id="moneyBgmLiveToggle" type="button" aria-pressed="true" disabled>数钞票游戏声音：开启（点击关闭）</button><p class="muted">统一控制大屏背景音乐、倒计时语音及手机钞票音效。</p><p id="moneySoundNotice" role="status"></p></div><p>向上滑动婚礼喜币，按最终张数排名。每轮前三名获婚礼礼品。</p><div class="grid"><div><label>人数上限</label><input id="moneyCapacity" type="number" min="1" max="500" value="300"></div><div><label>每轮时长（秒）</label><input id="moneySeconds" type="number" min="10" max="120" value="45"></div><div><label>轮数</label><input id="moneyRounds" type="number" min="1" max="10" value="3"></div><div><label>虚拟钞票面额（喜币）</label><input id="moneyDenomination" type="number" min="1" max="10000" value="100"></div></div><div id="moneyBgmAdmin" class="panel hidden"><h3>数钞票背景音乐</h3><p id="moneyBgmCurrent" class="muted">正在读取配置</p><label for="moneyBgmFile">导入本地音乐文件（最大16 MiB）</label><input id="moneyBgmFile" type="file" accept=".mp3,.wav,.m4a,.ogg,.flac,.aac,.webm"><label for="moneyBgmStart">起播位置（秒）</label><input id="moneyBgmStart" type="number" min="0" step="0.1" value="0"><audio id="moneyBgmPreview" controls preload="metadata"></audio><div class="row"><button type="button" id="moneyBgmSave" disabled>保存为背景音乐</button><button type="button" class="secondary" id="moneyBgmStartSave">保存起播位置</button><button type="button" class="secondary" id="moneyBgmListen">试听当前音乐</button><button type="button" class="secondary" id="moneyBgmReset">恢复默认音乐</button></div><p class="muted">请使用有权播放的音频。试听和游戏从设定位置开始，跳过片尾静音，循环播放至本轮结束。音乐导入和试听不改变游戏声音开关。</p><p id="moneyBgmNotice" role="status" class="message"></p></div><button id="createMoney">创建数钞票活动</button>
+      <div class="panel"><button id="moneyBgmLiveToggle" type="button" aria-pressed="true" disabled>数钞票游戏声音：开启（点击关闭）</button><p class="muted">统一控制大屏背景音乐、倒计时语音及手机钞票音效。</p><p id="moneySoundNotice" role="status"></p></div><p>向上滑动婚礼喜币，按最终张数排名。每轮前三名获婚礼礼品。</p><div class="grid"><div><label>每轮时长（秒）</label><input id="moneySeconds" type="number" min="10" max="120" value="45"></div><div><label>轮数</label><input id="moneyRounds" type="number" min="1" max="10" value="3"></div><div><label>虚拟钞票面额（喜币）</label><input id="moneyDenomination" type="number" min="1" max="10000" value="100"></div></div><div id="moneyBgmAdmin" class="panel hidden"><h3>数钞票背景音乐</h3><p id="moneyBgmCurrent" class="muted">正在读取配置</p><label for="moneyBgmFile">导入本地音乐文件（最大16 MiB）</label><input id="moneyBgmFile" type="file" accept=".mp3,.wav,.m4a,.ogg,.flac,.aac,.webm">
+      <div class="grid">
+        <div><label for="moneyBgmStart">起始秒数</label><input id="moneyBgmStart" type="number" min="0" step="0.1" value="0" required></div>
+        <div><label for="moneyBgmEnd">结束秒数（可选）</label><input id="moneyBgmEnd" type="number" min="0" step="0.1" placeholder="留空自动跳过片尾静音"></div>
+      </div>
+      <p id="moneyBgmRange" role="status" class="muted"></p>
+      <audio id="moneyBgmPreview" controls preload="metadata"></audio><div class="row"><button type="button" id="moneyBgmSave" disabled>保存为背景音乐</button><button type="button" class="secondary" id="moneyBgmStartSave">保存循环区间</button><button type="button" class="secondary" id="moneyBgmListen">试听当前音乐</button><button type="button" class="secondary" id="moneyBgmReset">恢复默认音乐</button></div><p class="muted">请使用有权播放的音频。例如设置 5 至 25 秒，每播放 20 秒就回到第 5 秒，直到本轮结束。音乐导入和试听不改变游戏声音开关。</p><p id="moneyBgmNotice" role="status" class="message"></p></div><button id="createMoney">创建数钞票活动</button>
     </section>
     <section id="lotterySetup" class="setup hidden">
       <div class="row between"><h2>随机抽奖</h2><button class="plain closeSetup">收起设置 ↑</button></div>
       <form id="lotteryForm">
     <p class="muted">自动排除本场婚礼已获奖的宾客，包括未领奖的宾客。</p>
     <div class="grid">
-      <div><label for="lotteryCapacity">人数上限</label><input id="lotteryCapacity" type="number" min="1" max="500" value="300" required></div>
-      <div><label for="lotterySlots">抽奖名额</label><input id="lotterySlots" type="number" min="1" max="500" value="5" required></div>
+      <div><label for="lotterySlots">抽奖名额</label><input id="lotterySlots" type="number" min="1" max="300" value="5" required></div>
     </div>
     <h3>婚礼礼品</h3>
     <div id="giftRows"></div>
     <template id="giftTemplate">
       <div class="gift-row">
         <label>礼品名称<input name="giftName" placeholder="例如：香薰礼盒" maxlength="40" required></label>
-        <label>份数<input name="quantity" type="number" min="1" max="500" value="1" required></label>
+        <label>份数<input name="quantity" type="number" min="1" max="300" value="1" required></label>
         <button type="button" class="secondary">移除</button>
       </div>
     </template>

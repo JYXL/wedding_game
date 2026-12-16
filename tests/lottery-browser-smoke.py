@@ -75,8 +75,14 @@ with tempfile.TemporaryDirectory() as d:
                 assert len(rows)==5 and rows[1][3:6]==[who,'婚礼礼品','双喜礼盒'] and rows[1][-1]=='是' and rows[4][4]=='红包',rows
             a.get_by_role('button',name='结束活动').click()
             expect(a.locator('#actions button')).to_have_count(0)
+            expect(a.locator('#control')).to_be_hidden()
+            expect(screen.locator('#title')).to_have_text('欢迎参加我们的婚礼')
+            expect(guests[who].locator('#roundView')).to_contain_text('欢迎入场')
+            expect(guests[who].locator('#mine')).to_contain_text('已领取')
             screen.reload()
-            expect(screen.locator('.lottery-card')).to_have_count(4)
+            expect(screen.locator('#title')).to_have_text('欢迎参加我们的婚礼')
+            expect(screen.locator('#qrScreen')).to_be_visible()
+            expect(screen.locator('.lottery-card')).to_have_count(0)
             assert not errors,errors
             print('PASS: validation, screen, four participants, exact prize labels, claim, export, finish and refresh')
             b.close()

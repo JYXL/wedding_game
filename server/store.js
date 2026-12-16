@@ -134,6 +134,11 @@ export const sampleQuestions = [
     "prize": "婚礼礼品"
   }
 ];
+function drawCount(value,available,unit){
+  if(!Number.isInteger(value)||value<1)fail(400,'随机抽取数量须为正整数');
+  if(value>available)fail(400,`当前只有 ${available} ${unit}，请补充内容或调低抽取数量`);
+  return value;
+}
 export function drawQuestions(pool, count=5) { return sampleWithoutReplacement(pool,count); }
 function sampleWithoutReplacement(pool,count) {
   const copy=[...pool]; for(let i=copy.length-1;i>0;i--){const j=randomInt(i+1);[copy[i],copy[j]]=[copy[j],copy[i]];} return copy.slice(0,count);
@@ -193,15 +198,23 @@ export class Store {
   wedding(){
     return this.tx(()=>{
       const existing=this.get("SELECT id FROM activities WHERE json_extract(rules,'$.mode')='welcome' AND finished=0");
-      if(existing)return {id:existing.id};
+      if(existing){
+        // Older welcome screens allowed 500 arrivals before the first game.
+        if(this.liveId(existing.id)===existing.id){
+          const capacity=Math.max(300,this.get('SELECT count(*) n FROM people WHERE activity=?',existing.id).n);
+          if(this.rules(this.activity(existing.id)).capacity!==capacity)
+            this.run('UPDATE activities SET rules=? WHERE id=?',JSON.stringify({mode:'welcome',capacity}),existing.id);
+        }
+        return {id:existing.id};
+      }
       const entry=id(8);
       this.run('INSERT INTO activities(id,name,rules,created) VALUES(?,?,?,?)',entry,'欢迎参加我们的婚礼',
-        JSON.stringify({mode:'welcome',capacity:500}),Date.now());
+        JSON.stringify({mode:'welcome',capacity:300}),Date.now());
       return {id:entry};
     });
   }
   liveId(entry){
-    return this.get('SELECT id FROM activities WHERE wedding=? ORDER BY rowid DESC LIMIT 1',entry)?.id??entry;
+    return this.get('SELECT id FROM activities WHERE wedding=? AND finished=0 ORDER BY rowid DESC LIMIT 1',entry)?.id??entry;
   }
   startGame({weddingId,previousId,...config}){
     this.settleDueMoney();
@@ -210,13 +223,10 @@ export class Store {
       if(this.rules(entry).mode!=='welcome'||entry.finished)fail(409,'请刷新主持人后台');
       const current=this.liveId(entry.id);
       if(current!==previousId)fail(409,'现场已切换，请刷新后重试');
-      if(current!==entry.id){
-        const prev=this.activity(current);
-        if(!prev.finished)this.control(current,'finish');
-      }
-      const game=this.create(config);
-      const capacity=this.rules(this.activity(game.id)).capacity;
+      if(current!==entry.id)this.control(current,'finish');
       const count=this.get('SELECT count(*) n FROM people WHERE activity=?',entry.id).n;
+      const game=this.create({capacity:Math.max(300,count),...config});
+      const capacity=this.rules(this.activity(game.id)).capacity;
       if(count>capacity)fail(409,`已有 ${count} 人入场，请调高人数上限`);
       this.run('UPDATE activities SET wedding=? WHERE id=?',entry.id,game.id);
       this.run('UPDATE activities SET rules=? WHERE id=?',JSON.stringify({mode:'welcome',capacity}),entry.id);
@@ -228,7 +238,7 @@ export class Store {
       const a=this.activity(entry);
       if(this.rules(a).mode!=='welcome')fail(409,'婚礼编号无效');
       const game=this.liveId(entry);
-      if(game!==entry&&!this.activity(game).finished)fail(409,'请先结束当前游戏');
+      if(game!==entry)fail(409,'请先结束当前游戏');
       this.run('DELETE FROM activities WHERE id=?',entry);
       return this.wedding();
     });
@@ -249,7 +259,7 @@ export class Store {
   liveState(entry,person,admin){
     const game=this.liveId(entry);
     const state=this.publicState(game,person,admin);
-    if(person&&game!==entry)state.history=this.guestPrizes(person.id,state.now);
+    if(person&&(game!==entry||state.mode==='welcome'))state.history=this.guestPrizes(person.id,state.now);
     return state;
   }
   activity(a){const row=this.get('SELECT * FROM activities WHERE id=?',a);if(!row)fail(404,'活动不存在');return row}
@@ -259,10 +269,11 @@ export class Store {
   saveSong(song){const sid=id();return this.tx(()=>{if(this.songs().some(x=>normalize(x.title)===normalize(song.title)))fail(409,'曲库已存在同名歌曲');this.run('INSERT INTO songs VALUES(?,?,?,?,?)',sid,song.title,song.artist,JSON.stringify(song),Date.now());return {id:sid,...song}})}
   deleteSong(sid){if(!this.run('DELETE FROM songs WHERE id=?',sid).changes)fail(404,'歌曲不存在');return {ok:true}}
   createMusic(body){
-    const pool=this.songs();if(pool.length<3)fail(400,'请先录入至少3首已试听确认的不同歌曲');
+    const pool=this.songs();
+    const count=drawCount(body.songCount===undefined?3:body.songCount,pool.length,'首歌曲');
     const capacity=body.capacity??300;if(!Number.isInteger(capacity)||capacity<1||capacity>500)fail(400,'人数上限须为1–500');
     const rules={mode:'music',seconds:0,maxAttempts:0,manualEnd:false,maxWins:0,winnersPerRound:3,capacity,autoReveal:true};const a=id(8);
-    return this.tx(()=>{this.run('INSERT INTO activities(id,name,rules,created) VALUES(?,?,?,?)',a,MUSIC_TITLE,JSON.stringify(rules),Date.now());drawQuestions(pool,3).forEach((song,i)=>this.run('INSERT INTO rounds(id,activity,pos,prompt,emoji,options,answers,prize,music) VALUES(?,?,?,?,?,?,?,?,?)',id(),a,i,'请听现场音响，输入歌曲名称','🎵','[]',JSON.stringify(song.answers),PRIZE_NAME,JSON.stringify(song)));return {id:a,name:MUSIC_TITLE}});
+    return this.tx(()=>{this.run('INSERT INTO activities(id,name,rules,created) VALUES(?,?,?,?)',a,MUSIC_TITLE,JSON.stringify(rules),Date.now());drawQuestions(pool,count).forEach((song,i)=>this.run('INSERT INTO rounds(id,activity,pos,prompt,emoji,options,answers,prize,music) VALUES(?,?,?,?,?,?,?,?,?)',id(),a,i,'请听现场音响，输入歌曲名称','🎵','[]',JSON.stringify(song.answers),PRIZE_NAME,JSON.stringify(song)));return {id:a,name:MUSIC_TITLE}});
   }
   createLottery({capacity=300,slots,gifts=[]}){
     if(!Number.isInteger(capacity)||capacity<1||capacity>500)fail(400,'人数上限须为 1–500');
@@ -361,7 +372,7 @@ export class Store {
     if(body.mode==='lottery')return this.createLottery(body);
     if(body.mode==='money')return this.createMoney(body);
     if(body.mode==='music')return this.createMusic(body);
-    const name=ACTIVITY_TITLE;const wedding=body.wedding===true||body.questions===undefined;const questions=body.questions??sampleQuestions;
+    const name=ACTIVITY_TITLE;const wedding=body.wedding===true||body.questions===undefined||body.questionCount!==undefined;const questions=body.questions??sampleQuestions;
     if(!Array.isArray(questions)||questions.length<1||questions.length>50)fail(400,'题目数量须为 1–50');
     const integer=(v,d,min,max)=>{v=v??d;if(!Number.isInteger(v)||v<min||v>max)fail(400,'规则数值超出范围');return v};
     const rules={seconds:0,maxAttempts:0,manualEnd:true,maxWins:wedding?0:integer(body.maxWins,0,0,50),winnersPerRound:wedding?3:integer(body.winnersPerRound,3,1,3),capacity:integer(body.capacity,300,1,500),autoReveal:body.autoReveal!==false};
@@ -376,7 +387,11 @@ export class Store {
       if(new Set(opts.map(normalize)).size!==opts.length|| (opts.length&&opts.filter(s=>answers.map(normalize).includes(normalize(s))).length!==1))fail(400,'选择题须有唯一正确选项且选项不能重复');
       return {prompt,emoji,prize,answers,options:opts,image};
     });
-    if(wedding){if(rows.length<5||new Set(rows.map(q=>normalize(q.answers[0]))).size!==rows.length)fail(400,'婚礼题库至少需要5道不同答案的题目');rows=drawQuestions(rows);}
+    if(wedding){
+      const count=drawCount(body.questionCount===undefined?5:body.questionCount,rows.length,'道题');
+      if(new Set(rows.map(q=>normalize(q.answers[0]))).size!==rows.length)fail(400,'题库中的首选答案不能重复');
+      rows=drawQuestions(rows,count);
+    }
     const a=id(8);
     return this.tx(()=>{this.run('INSERT INTO activities(id,name,rules,created) VALUES(?,?,?,?)',a,name,JSON.stringify(rules),Date.now());rows.forEach((q,i)=>this.run('INSERT INTO rounds(id,activity,pos,prompt,emoji,options,answers,prize,image,image_type) VALUES(?,?,?,?,?,?,?,?,?,?)',id(),a,i,q.prompt,q.emoji,JSON.stringify(q.options),JSON.stringify(q.answers),q.prize,q.image?.data??null,q.image?.type??null));return {id:a,name}});
   }

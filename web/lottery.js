@@ -6,21 +6,20 @@ export function installLottery(create){
   const submit=$('createLottery');
   let busy=false;
   function read(){
-    const capacity=+$('lotteryCapacity').value,slots=+$('lotterySlots').value;
+    const slots=+$('lotterySlots').value;
     const gifts=[...rows.children].map(row=>({
       name:row.querySelector('[name=giftName]').value.trim(),
       quantity:+row.querySelector('[name=quantity]').value
     }));
     const total=gifts.reduce((sum,g)=>sum+g.quantity,0);
     let error='';
-    if(!Number.isInteger(capacity)||capacity<1||capacity>500)error='人数上限须为 1–500 的整数';
-    else if(!Number.isInteger(slots)||slots<1||slots>capacity)error='抽奖名额须为正整数且不能超过人数上限';
+    if(!Number.isInteger(slots)||slots<1||slots>300)error='抽奖名额须为 1–300 的整数';
     else if(gifts.some(g=>!Number.isInteger(g.quantity)||g.quantity<1))error='礼品份数须为正整数';
     else if(total>slots)error='婚礼礼品超出抽奖名额 '+(total-slots)+' 份，请调整数量';
     summary.textContent=error||`共 ${slots} 个名额　·　婚礼礼品 ${total} 份　·　红包 ${slots-total} 个`;
     summary.className=error?'err':'lottery-summary';
     submit.disabled=busy||!!error;
-    return {mode:'lottery',capacity,slots,gifts};
+    return {mode:'lottery',slots,gifts};
   }
   $('addGift').onclick=()=>{
     const row=$('giftTemplate').content.firstElementChild.cloneNode(true);

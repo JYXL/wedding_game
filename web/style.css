@@ -54,6 +54,10 @@ section,.panel,.tile{border:1px solid #ffffffcd;box-shadow:var(--shadow);border-
 .tile span{margin-top:13px;color:var(--purple);font-size:14px}
 .tile.on-air span{color:var(--rose)}
 .setup{border:1px solid #d7bfe9}
+.draw-settings{align-items:flex-end}
+.draw-settings small{align-self:flex-end;padding:10px 0}
+#moneyBgmRange{margin:10px 0}
+#moneyBgmPreview{display:block;max-width:100%;width:100%;margin:12px 0}
 #links{display:contents}
 #qrPanel{width:100%;border-top:1px solid var(--border);padding-top:16px}
 #loginSection{margin:7vh auto 0;max-width:490px;padding:36px}

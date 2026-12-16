@@ -123,7 +123,12 @@ const server=http.createServer(async(req,res)=>{
     }
     if(local&&env.PUBLIC_ORIGIN&&p==='/admin'&&!isLoopback(req))fail(403,'Admin is available only on the host PC');
     if(p==='/api/admin/money-bgm'){requireAdmin(req);if(m==='GET')return json(res,200,moneyBgm.info());if(m==='POST'){const b=await body(req,1024);return json(res,200,moneyBgm.settings(b))}if(m==='DELETE')return json(res,200,moneyBgm.reset())}
-    if(m==='POST'&&p==='/api/admin/money-bgm/upload'){requireAdmin(req);return json(res,201,moneyBgm.upload(url.searchParams.get('name')||'',Number(url.searchParams.get('duration')),await rawAudio(req,MAX_BGM),Number(url.searchParams.get('startSeconds')||0)))}
+    if(m==='POST'&&p==='/api/admin/money-bgm/upload'){
+      requireAdmin(req);
+      const params=url.searchParams,end=params.get('endSeconds');
+      return json(res,201,moneyBgm.upload(params.get('name')||'',Number(params.get('duration')),
+        await rawAudio(req,MAX_BGM),Number(params.get('startSeconds')||0),end?Number(end):null));
+    }
     if(m==='GET'&&p==='/audio/money-bgm.mp3'){
       const a=moneyBgm.file();
       if(a.custom&&!isLoopback(req)&&req.socket.remoteAddress!==req.socket.localAddress)fail(403,'Custom music is available only on the host PC');

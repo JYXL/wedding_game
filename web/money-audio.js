@@ -35,7 +35,7 @@ export function startBackgroundSource(source,segment){
   source.start(0,segment.offset);
 }
 export function createSound(keys,volume=1){
-  let ctx=null,loading=null,buffers={},bgm=null,version='',generation=0,backgroundStart=0,backgroundEnd=0;const sources=new Set();
+  let ctx=null,loading=null,buffers={},bgm=null,version='',generation=0,backgroundStart=0,backgroundEnd=null,autoEnd=0;const sources=new Set();
   function prepare(){
     if(loading)return loading;
     try{
@@ -49,19 +49,48 @@ export function createSound(keys,volume=1){
         if(!r.ok)throw Error('audio asset unavailable');
         const decoded=await ctx.decodeAudioData(await r.arrayBuffer());
         if(g!==generation)return;
-        if(k==='bgm')backgroundEnd=audibleEnd(decoded);
+        if(k==='bgm')autoEnd=audibleEnd(decoded);
         buffers[k]=decoded;
       })).then(()=>g===generation).catch(()=>{if(g===generation)loading=null;return false});
       return loading;
     }catch{return Promise.resolve(false)}
   }
   async function unlock(){const ready=prepare();try{if(ctx?.state!=='running')await ctx?.resume();return await ready&&ctx?.state==='running'}catch{return false}}
-  function play(k,loop=false,offset=0){if(ctx?.state!=='running'||!buffers[k])return null;const end=k==='bgm'&&backgroundEnd>backgroundStart?backgroundEnd:buffers[k].duration;
-    const segment=loop?backgroundLoop(end,backgroundStart,offset):null;if(loop&&!segment)return null;const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffers[k];source.loop=loop;gain.gain.value=volume*(k==='bgm'?.65:k==='cash'?.72:1);source.connect(gain);gain.connect(ctx.destination);sources.add(source);source.onended=()=>{sources.delete(source);if(bgm===source)bgm=null;source.disconnect();gain.disconnect()};if(loop)startBackgroundSource(source,segment);else source.start(0,0);return source}
+  function play(k,loop=false,offset=0){
+    if(ctx?.state!=='running'||!buffers[k])return null;
+    const buffer=buffers[k];
+    // Explicit endpoints override silence trimming. The decoded file may be
+    // a few frames shorter than the duration reported by the media element.
+    const fallback=k==='bgm'&&autoEnd>backgroundStart?autoEnd:buffer.duration;
+    const end=backgroundEnd===null?fallback:Math.min(backgroundEnd,buffer.duration);
+    const segment=loop?backgroundLoop(end,backgroundStart,offset):null;
+    if(loop&&!segment)return null;
+    const source=ctx.createBufferSource(),gain=ctx.createGain();
+    source.buffer=buffer;
+    gain.gain.value=volume*(k==='bgm'?.65:k==='cash'?.72:1);
+    source.connect(gain);gain.connect(ctx.destination);
+    sources.add(source);
+    source.onended=()=>{sources.delete(source);if(bgm===source)bgm=null;source.disconnect();gain.disconnect()};
+    if(loop)startBackgroundSource(source,segment);
+    else source.start(0,0);
+    return source;
+  }
   function stopBackground(){const source=bgm;bgm=null;if(source){try{source.stop()}catch{}}}
   function stop(){for(const source of sources){try{source.stop()}catch{}}sources.clear();bgm=null}
   function setBackgroundVersion(v){if(version===v)return;version=v;generation++;stopBackground();delete buffers.bgm;loading=null;if(ctx)void prepare()}
-  return {prepare,unlock,play,stop,stopBackground,setBackgroundVersion,setBackgroundStart(v){const next=Number.isFinite(v)&&v>=0?v:0;if(backgroundStart!==next){backgroundStart=next;stopBackground()}},background(offset=0){if(!bgm)bgm=play('bgm',true,offset)},get ready(){return ctx?.state==='running'&&keys.every(k=>buffers[k])}};
+  return {
+    prepare,unlock,play,stop,stopBackground,setBackgroundVersion,
+    setBackgroundStart(v){
+      const next=Number.isFinite(v)&&v>=0?v:0;
+      if(backgroundStart!==next){backgroundStart=next;stopBackground()}
+    },
+    setBackgroundEnd(v){
+      const next=Number.isFinite(v)?v:null;
+      if(backgroundEnd!==next){backgroundEnd=next;stopBackground()}
+    },
+    background(offset=0){if(!bgm)bgm=play('bgm',true,offset)},
+    get ready(){return ctx?.state==='running'&&keys.every(k=>buffers[k])}
+  };
 }
 // The server owns phase transitions. The local clock only interpolates visual/audio timing.
 export function installMoneyPresentation({screen=false,hint=null,clock=createMoneyClock(),sound=screen?createSound([...MONEY_CUES,'bgm']):null,documentRef=globalThis.document,autoTick=true}={}){
@@ -75,7 +104,7 @@ export function installMoneyPresentation({screen=false,hint=null,clock=createMon
     else if(t.phase==='ACTIVE'&&t.remaining>0)sound.background(0);else if(t.phase!=='COUNTDOWN'||!t.cue)sound.stop();
   }
   function gesture(){if(screen&&isMoney&&enabled&&!unlocked)void tryUnlock()}
-  function update(s){clock.update(s);isMoney=s.mode==='money';if(screen&&isMoney){const next=s.moneyAudio?.enabled!==false;if(enabled!==next){enabled=next;++attempt;if(!enabled){sound.stop();played='';autoAttempted=false;}}if(s.moneyAudio?.revision)sound.setBackgroundVersion?.(s.moneyAudio.revision);sound.setBackgroundStart?.(s.moneyAudio?.startSeconds??0);if(enabled&&!unlocked&&!autoAttempted){autoAttempted=true;void tryUnlock()}}else if(screen){++attempt;autoAttempted=false;sound.stop();lastRound='';lastPhase='';played=''}label();tick()}
+  function update(s){clock.update(s);isMoney=s.mode==='money';if(screen&&isMoney){const next=s.moneyAudio?.enabled!==false;if(enabled!==next){enabled=next;++attempt;if(!enabled){sound.stop();played='';autoAttempted=false;}}if(s.moneyAudio?.revision)sound.setBackgroundVersion?.(s.moneyAudio.revision);sound.setBackgroundStart?.(s.moneyAudio?.startSeconds??0);sound.setBackgroundEnd?.(s.moneyAudio?.endSeconds??null);if(enabled&&!unlocked&&!autoAttempted){autoAttempted=true;void tryUnlock()}}else if(screen){++attempt;autoAttempted=false;sound.stop();lastRound='';lastPhase='';played=''}label();tick()}
   const timer=autoTick?setInterval(tick,50):null;
   function hidden(){if(documentRef?.hidden)sound?.stop();else tick()}
   if(autoTick){documentRef?.addEventListener('visibilitychange',hidden);globalThis.addEventListener?.('pagehide',()=>sound?.stop())}

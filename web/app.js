@@ -39,11 +39,31 @@ function loop(fn,interval=700){let stopped=false;async function tick(){if(stoppe
 function csv(rows){const cell=v=>'"'+String(v??'').replace(/^[=+\-@\t\r]/,"'$&").replaceAll('"','""')+'"';return '\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n')}
 function download(data,name,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function fileData(file){return new Promise((resolve,reject)=>{const fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=reject;fr.readAsDataURL(file)})}
-async function admin(){let stop=()=>{},qrBlob=null,lastRecords=[],lastKey='',lastState=null;const editors=$('editors');const moneyBgmAdmin=installMoneyBgmAdmin({api,getAuth:()=>auth});const music=installMusic({api,notice,refresh,startGame,el,btn});
+async function admin(){let stop=()=>{},qrBlob=null,lastRecords=[],lastKey='',lastState=null;const editors=$('editors');const moneyBgmAdmin=installMoneyBgmAdmin({api});const music=installMusic({api,notice,refresh,startGame,el,btn});
   function editor(q={}){const box=el('div','','question-editor');const fields={};for(const [key,label,val] of [['prompt','题干',q.prompt||'看表情猜成语'],['emoji','表情（也可使用图片）',q.emoji||''],['answers','正确答案/同义词，每行一个',(q.answers||[]).join('\n')]]){box.append(el('label',label));const x=el(['options','answers'].includes(key)?'textarea':'input');x.value=val;if(x.tagName==='TEXTAREA')x.rows=3;box.append(x);fields[key]=x}const file=el('input');file.type='file';file.accept='image/png,image/jpeg,image/webp';box.append(el('label','图片（可选，≤800 KB）'),file,btn('移除此题',()=>box.remove(),'danger'));box.read=async()=>{const lines=s=>s.split('\n').map(x=>x.trim()).filter(Boolean);const v={prompt:fields.prompt.value,emoji:fields.emoji.value,options:[],answers:lines(fields.answers.value),prize:'婚礼礼品'};if(file.files[0]){if(file.files[0].size>800000)throw Error('图片超过 800 KB');v.image=await fileData(file.files[0])}return v};editors.append(box)}
   let live=null,switching=false;
   const tiles=[...document.querySelectorAll('.tile')];
+  function drawSettings(mode,id,button,unit,label){
+    const input=$(id),tile=document.querySelector('.tile.'+mode+' small');
+    function sync(){
+      const count=input.validity.valid?input.value:'—';
+      $(button).textContent='随机抽取'+count+unit+'并创建活动';
+      const current=live?.mode===mode?live.total:count;
+      tile.textContent=label+' · '+current+' '+unit;
+    }
+    input.oninput=sync;
+    return sync;
+  }
+  const syncQuestions=drawSettings('emoji','questionCount','create','题','看图猜成语');
+  const syncSongs=drawSettings('music','songCount','createMusic','首','听旋律猜歌名');
+  new MutationObserver(()=>{
+    $('questionCount').max=String(editors.children.length);
+    $('questionPool').textContent='题库共 '+editors.children.length+' 道题';
+    syncQuestions();
+  }).observe(editors,{childList:true});
   function selectMode(mode){
+    if(mode!=='money')$('moneyBgmPreview').pause();
+    if(mode!=='music')$('previewAudio').pause();
     for(const tile of tiles){
       const selected=mode===tile.dataset.mode;
       tile.setAttribute('aria-expanded',String(selected));
@@ -119,7 +139,7 @@ async function admin(){let stop=()=>{},qrBlob=null,lastRecords=[],lastKey='',las
     $('actions').replaceChildren(...allowed.map(a=>{
       const button=btn(labels[a],async()=>{
         if(s.id!==live?.id)return;
-        if(a==='finish'&&!confirm(labels[a]+'？'))return;
+        if(a==='finish'&&!confirm('结束活动并返回欢迎页？入场码和中奖记录将保留。'))return;
         if(a==='draw'&&!confirm(`确定抽出 ${s.rules.winnersPerRound} 人？本轮不含已获奖宾客，开奖后不能重抽。`))return;
         if(a==='start'&&s.mode==='music')await music.start(s);
         else {await api(activityPath(s.id,'control/'+a),'POST',{});if(a==='stop')music.stop()}
@@ -134,7 +154,12 @@ async function admin(){let stop=()=>{},qrBlob=null,lastRecords=[],lastKey='',las
     const current=aid,seq=++revision;
     const s=await api(path());
     if(current!==aid||seq!==revision)return;
+    if(s.mode==='welcome'&&live&&live.mode!=='welcome'){
+      selectMode(null);notice();window.scrollTo(0,0);
+    }
+    const changed=live?.id!==s.id;
     live=s;show('control',s.mode!=='welcome');
+    if(changed){syncQuestions();syncSongs()}
     const lottery=s.mode==='lottery';
     $('attendance').textContent=`${s.count} 人已入场`;
     for(const tile of tiles){
@@ -152,7 +177,7 @@ async function admin(){let stop=()=>{},qrBlob=null,lastRecords=[],lastKey='',las
         `已排除 ${s.count-s.eligible} 位获奖宾客 · 可抽 ${s.eligible} 人`+(missing>0?` · 还差 ${missing} 人`:''):
         (s.round?'本轮名单已锁定，下一轮会自动排除所有已中奖宾客。':'本轮已结束。');
     }else{
-      $('ruleHint').textContent=s.mode==='money'?`每轮 ${s.rules.seconds} 秒 · ${s.rules.denomination} 喜币/张 · 前三名获奖 · 可提前结束。`:s.mode==='music'?'随机3首 · 单次播放 · 前三名、主持人结束或歌曲播完即结束。':'开题准备3秒 · 随机5题 · 不限时 · 主持人结束本轮。';
+      $('ruleHint').textContent=s.mode==='money'?`每轮 ${s.rules.seconds} 秒 · ${s.rules.denomination} 喜币/张 · 前三名获奖 · 可提前结束。`:s.mode==='music'?`随机${s.total}首 · 单次播放 · 前三名、主持人结束或歌曲播完即结束。`:`开题准备3秒 · 随机${s.total}题 · 不限时 · 主持人结束本轮。`;
     }
     actions(s);
     const key=s.id+'-'+s.phase+'-'+s.number+'-'+(lottery?'':(s.round?.winners||[]).map(w=>w.awardId).join(','));
@@ -206,11 +231,12 @@ async function admin(){let stop=()=>{},qrBlob=null,lastRecords=[],lastKey='',las
   $('sample').onclick=async()=>{try{editors.replaceChildren();for(const q of await api('/api/admin/sample'))editor(q)}catch(e){notice(e.message,true)}};$('addq').onclick=()=>editor();
   $('create').onclick=async()=>{
     try{
+      if(!$('questionCount').reportValidity())return;
       const questions=await Promise.all([...editors.children].map(x=>x.read()));
-      await startGame({capacity:+$('capacity').value,wedding:true,autoReveal:$('auto').checked,questions});
+      await startGame({questionCount:+$('questionCount').value,wedding:true,autoReveal:$('auto').checked,questions});
     }catch(e){startError(e)}
   };
-  $('createMoney').onclick=()=>startGame({mode:'money',capacity:+$('moneyCapacity').value,seconds:+$('moneySeconds').value,
+  $('createMoney').onclick=()=>startGame({mode:'money',seconds:+$('moneySeconds').value,
     rounds:+$('moneyRounds').value,denomination:+$('moneyDenomination').value}).catch(startError);
   async function loadQR(display){
     try{

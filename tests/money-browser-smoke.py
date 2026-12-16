@@ -19,8 +19,31 @@ with tempfile.TemporaryDirectory() as d:
             browser=pw.chromium.launch(headless=True,**({'executable_path':'/usr/bin/chromium','args':['--no-sandbox','--disable-dev-shm-usage']} if Path('/usr/bin/chromium').exists() else {}))
             admin=browser.new_page();admin.goto(base+'/admin',timeout=8000)
             admin.locator('#secret').fill(secret);admin.locator('#login').click();admin.locator('#manage').wait_for(state='visible')
-            admin.locator('.tile.money').click();assert admin.locator('#moneySeconds').input_value()=='45';assert admin.locator('#moneyRounds').input_value()=='3';admin.locator('#moneySeconds').fill('10');admin.locator('#createMoney').click();admin.locator('#control').wait_for(state='visible');aid=admin.locator('#links a').first.get_attribute('href').split('id=')[1]
-            screen=browser.new_page();screen.goto(base+'/screen?id='+aid);screen.locator('#title').wait_for(state='visible')
+            admin.locator('.tile.money').click()
+            admin.fill('#moneyBgmStart','5')
+            admin.fill('#moneyBgmEnd','4')
+            assert admin.is_disabled('#moneyBgmStartSave')
+            admin.fill('#moneyBgmEnd','7.5')
+            admin.click('#moneyBgmStartSave')
+            admin.get_by_text('循环区间已保存').wait_for()
+            admin.reload()
+            admin.locator('.tile.money').click()
+            admin.get_by_text('每 2.5 秒循环一次').wait_for()
+            assert admin.input_value('#moneyBgmStart')=='5' and admin.input_value('#moneyBgmEnd')=='7.5'
+            admin.click('#moneyBgmListen')
+            admin.get_by_text('正在试听当前背景音乐。').wait_for()
+            preview=admin.locator('#moneyBgmPreview')
+            preview.evaluate('e=>{e.currentTime=7.3}')
+            admin.wait_for_timeout(650)
+            assert preview.evaluate('e=>!e.paused && e.currentTime>=5 && e.currentTime<6.5')
+            assert admin.locator('#moneySeconds').input_value()=='45';assert admin.locator('#moneyRounds').input_value()=='3';admin.locator('#moneySeconds').fill('10');admin.locator('#createMoney').click();admin.locator('#control').wait_for(state='visible');aid=admin.locator('#links a').first.get_attribute('href').split('id=')[1]
+            screen=browser.new_page()
+            screen.add_init_script('''const original=AudioBufferSourceNode.prototype.start;
+                AudioBufferSourceNode.prototype.start=function(...args){
+                  if(this.loop)window.loopPoints=[this.loopStart,this.loopEnd,args[1]];
+                  return original.apply(this,args)
+                }''')
+            screen.goto(base+'/screen?id='+aid);screen.locator('#title').wait_for(state='visible')
             assert screen.locator('#moneySound, #moneyUnlock').count()==0
             screen.locator('#title').click()
             admin.locator('.tile.money').click()
@@ -33,7 +56,9 @@ with tempfile.TemporaryDirectory() as d:
             player.wait_for_function("document.querySelector('.money-score') && document.querySelector('.money-score').textContent !== '0 喜币'",timeout=5000)
             screen.locator('.money-leader').first.wait_for(state='visible',timeout=5000)
             admin.get_by_text('结束本轮',exact=True).click();player.get_by_text('我的成绩：',exact=False).wait_for(timeout=5000);screen.get_by_text('smoke guest',exact=True).first.wait_for(timeout=5000)
-            print('PASS: browser admin, player pointer gesture, leaderboard and settlement')
+            assert screen.evaluate('window.loopPoints')==[5,7.5,5]
+            assert preview.evaluate('e=>e.paused')
+            print('PASS: saved loop range, preview, live audio, browser admin, player pointer gesture, leaderboard and settlement')
             browser.close()
     finally:
         p.terminate();p.wait(timeout=10)
