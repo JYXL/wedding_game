@@ -4,6 +4,7 @@ export const id = (n=12) => randomBytes(n).toString('hex');
 export const hash = s => createHash('sha256').update(s).digest('hex');
 export const ACTIVITY_TITLE = '表情包大作战';
 export const MONEY_TITLE = '数钞票';
+export const LOTTERY_TITLE = '随机抽奖';
 export const MUSIC_TITLE = '听歌识曲';
 export const PRIZE_NAME = '婚礼礼品';
 export const nicknameKey = s => String(s).normalize('NFKC').trim().toLowerCase().replace(/\s+/gu,' ');
@@ -133,7 +134,8 @@ export const sampleQuestions = [
     "prize": "婚礼礼品"
   }
 ];
-export function drawQuestions(pool, count=5) {
+export function drawQuestions(pool, count=5) { return sampleWithoutReplacement(pool,count); }
+function sampleWithoutReplacement(pool,count) {
   const copy=[...pool]; for(let i=copy.length-1;i>0;i--){const j=randomInt(i+1);[copy[i],copy[j]]=[copy[j],copy[i]];} return copy.slice(0,count);
 }
 export class Store {
@@ -150,6 +152,17 @@ export class Store {
       CREATE INDEX IF NOT EXISTS attempts_idx ON submissions(round,person);
       CREATE INDEX IF NOT EXISTS winners_idx ON rounds(activity,winner);
       CREATE TABLE IF NOT EXISTS awards(id TEXT PRIMARY KEY, round TEXT NOT NULL REFERENCES rounds(id) ON DELETE CASCADE, person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, rank INTEGER NOT NULL CHECK(rank BETWEEN 1 AND 3), won_at INTEGER NOT NULL, claimed INTEGER NOT NULL DEFAULT 0, UNIQUE(round,person), UNIQUE(round,rank));`);
+    // Quiz awards have a three-place constraint. Lottery prizes have no ranking.
+    this.db.exec(`CREATE TABLE IF NOT EXISTS lottery_awards(
+      id TEXT PRIMARY KEY,
+      round TEXT NOT NULL REFERENCES rounds(id) ON DELETE CASCADE,
+      person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+      pos INTEGER NOT NULL,
+      kind TEXT NOT NULL CHECK(kind IN ('gift','redPacket')),
+      prize TEXT NOT NULL,
+      claimed INTEGER NOT NULL DEFAULT 0,
+      UNIQUE(round,person), UNIQUE(round,pos)
+    )`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS songs(id TEXT PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL, metadata TEXT NOT NULL, created INTEGER NOT NULL);`);
     if(!this.all('PRAGMA table_info(rounds)').some(c=>c.name==='music'))this.db.exec('ALTER TABLE rounds ADD COLUMN music TEXT');
     this.db.exec(`CREATE TABLE IF NOT EXISTS money_scores(round TEXT NOT NULL REFERENCES rounds(id) ON DELETE CASCADE, person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, score INTEGER NOT NULL DEFAULT 0, reached INTEGER NOT NULL, credit REAL NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY(round,person));
@@ -173,6 +186,63 @@ export class Store {
     const capacity=body.capacity??300;if(!Number.isInteger(capacity)||capacity<1||capacity>500)fail(400,'人数上限须为1–500');
     const rules={mode:'music',seconds:0,maxAttempts:0,manualEnd:false,maxWins:0,winnersPerRound:3,capacity,autoReveal:true};const a=id(8);
     return this.tx(()=>{this.run('INSERT INTO activities(id,name,rules,created) VALUES(?,?,?,?)',a,MUSIC_TITLE,JSON.stringify(rules),Date.now());drawQuestions(pool,3).forEach((song,i)=>this.run('INSERT INTO rounds(id,activity,pos,prompt,emoji,options,answers,prize,music) VALUES(?,?,?,?,?,?,?,?,?)',id(),a,i,'请听现场音响，输入歌曲名称','🎵','[]',JSON.stringify(song.answers),PRIZE_NAME,JSON.stringify(song)));return {id:a,name:MUSIC_TITLE}});
+  }
+  createLottery({capacity=300,slots,gifts=[]}){
+    if(!Number.isInteger(capacity)||capacity<1||capacity>500)fail(400,'人数上限须为 1–500');
+    if(!Number.isInteger(slots)||slots<1||slots>capacity)fail(400,'抽奖名额须为正整数且不能超过人数上限');
+    if(!Array.isArray(gifts)||gifts.length>slots)fail(400,'婚礼礼品清单无效或超出抽奖名额');
+    let redPackets=slots;
+    const items=gifts.map(item=>{
+      const name=str(item?.name,40,'礼品名称');
+      const quantity=item.quantity;
+      if(!Number.isInteger(quantity)||quantity<1)fail(400,'礼品数量须为正整数');
+      redPackets-=quantity;
+      if(redPackets<0)fail(400,'婚礼礼品总数不能超过抽奖名额');
+      return {name,quantity};
+    });
+    const rules={mode:'lottery',capacity,winnersPerRound:slots,gifts:items,redPackets};
+    const aid=id(8);
+    this.run('INSERT INTO activities(id,name,rules,created) VALUES(?,?,?,?)',aid,LOTTERY_TITLE,JSON.stringify(rules),Date.now());
+    return {id:aid,name:LOTTERY_TITLE};
+  }
+  // Called inside control's write transaction so the entrant list and all prizes freeze together.
+  #drawLottery(a,rules,now){
+    if(a.current!==-1)fail(409,'本场已开奖，不能重复抽奖');
+    const people=this.all('SELECT id FROM people WHERE activity=?',a.id);
+    if(people.length<rules.winnersPerRound)fail(409,'入场人数不足，请等待更多宾客入场');
+    const winners=sampleWithoutReplacement(people,rules.winnersPerRound);
+    const rid=id();
+    this.run(`INSERT INTO rounds(id,activity,pos,prompt,emoji,options,answers,prize,status,start)
+              VALUES(?,?,0,'','','[]','[]','','DRAWN',?)`,rid,a.id,now+3000);
+    this.run('UPDATE activities SET current=0 WHERE id=?',a.id);
+    // The shuffled entrants are equally likely to occupy any prize slot.
+    let pos=0;
+    const award=(kind,prize)=>{
+      this.run('INSERT INTO lottery_awards(id,round,person,pos,kind,prize) VALUES(?,?,?,?,?,?)',
+        id(),rid,winners[pos].id,pos,kind,prize);
+      pos++;
+    };
+    for(const gift of rules.gifts)for(let i=0;i<gift.quantity;i++)award('gift',gift.name);
+    for(let i=0;i<rules.redPackets;i++)award('redPacket','红包');
+    return {ok:true};
+  }
+  lotteryWinners(roundId){
+    return this.all(`SELECT w.id AS awardId,p.nickname,w.kind,w.prize,w.claimed
+      FROM lottery_awards w JOIN people p ON p.id=w.person WHERE w.round=? ORDER BY w.pos`,roundId);
+  }
+  lotteryState(a,r,phase,now,rules,person,admin,count){
+    const visible=r&&['REVEALED','FINISHED'].includes(phase);
+    const round=r?{id:r.id,start:r.start}:null;
+    const mine=[];
+    if(visible&&person){
+      const prize=this.get('SELECT id,kind,prize,claimed FROM lottery_awards WHERE round=? AND person=?',r.id,person.id);
+      if(prize)mine.push({...prize,claimed:!!prize.claimed});
+    }else if(visible){
+      round.winners=this.lotteryWinners(r.id).map(({nickname,kind,prize})=>({nickname,kind,prize}));
+    }
+    return {id:a.id,name:a.name,mode:'lottery',phase,now,total:1,number:r?1:0,round,mine,
+      rules:admin?rules:{mode:'lottery',winnersPerRound:rules.winnersPerRound},
+      ...(admin?{count}:{}),...(person?{nickname:person.nickname}:{})};
   }
   createMoney(body){
     const integer=(v,d,min,max)=>{v=v??d;if(!Number.isInteger(v)||v<min||v>max)fail(400,'数钞票规则超出范围');return v};
@@ -209,6 +279,7 @@ export class Store {
     });}finally{this.db.exec('PRAGMA synchronous=FULL')}
   }
   create(body){
+    if(body.mode==='lottery')return this.createLottery(body);
     if(body.mode==='money')return this.createMoney(body);
     if(body.mode==='music')return this.createMusic(body);
     const name=ACTIVITY_TITLE;const wedding=body.wedding===true||body.questions===undefined;const questions=body.questions??sampleQuestions;
@@ -234,15 +305,21 @@ export class Store {
     if(body.consent!==true)fail(400,'请先同意活动资料展示规则');
     const nick=str(body.nickname,40,'昵称'), key=nicknameKey(nick);
     if(!key)fail(400,'昵称不能为空');
-    return this.tx(()=>{const a=this.activity(aid);if(a.finished)fail(409,'活动已结束');let p=this.get('SELECT id FROM people WHERE activity=? AND identity=?',aid,identity);if(this.all('SELECT id,nickname FROM people WHERE activity=?',aid).some(other=>other.id!==p?.id&&nicknameKey(other.nickname)===key))fail(409,'该昵称已被使用，请更换昵称后再加入');if(!p){if(this.get('SELECT count(*) AS n FROM people WHERE activity=?',aid).n>=this.rules(a).capacity)fail(409,'活动人数已满');p={id:id()};this.run('INSERT INTO people VALUES(?,?,?,?,?,?,?)',p.id,aid,identity,nick,null,null,Date.now())}else{this.run('UPDATE people SET nickname=? WHERE id=?',nick,p.id)}const token=id(32);this.run('DELETE FROM sessions WHERE expires<?',Date.now());this.run('INSERT INTO sessions VALUES(?,?,?)',hash(token),p.id,Date.now()+7*86400000);return {token,id:p.id}});
+    return this.tx(()=>{
+      const a=this.activity(aid);
+      if(a.finished)fail(409,'活动已结束');
+      let p=this.get('SELECT id,nickname FROM people WHERE activity=? AND identity=?',aid,identity);
+      if(a.current>=0&&this.rules(a).mode==='lottery'&&p?.nickname!==nick)fail(409,'抽奖已开始，不能再入场或改名');
+      if(this.all('SELECT id,nickname FROM people WHERE activity=?',aid).some(other=>other.id!==p?.id&&nicknameKey(other.nickname)===key))fail(409,'该昵称已被使用，请更换昵称后再加入');if(!p){if(this.get('SELECT count(*) AS n FROM people WHERE activity=?',aid).n>=this.rules(a).capacity)fail(409,'活动人数已满');p={id:id()};this.run('INSERT INTO people VALUES(?,?,?,?,?,?,?)',p.id,aid,identity,nick,null,null,Date.now())}else{this.run('UPDATE people SET nickname=? WHERE id=?',nick,p.id)}const token=id(32);this.run('DELETE FROM sessions WHERE expires<?',Date.now());this.run('INSERT INTO sessions VALUES(?,?,?)',hash(token),p.id,Date.now()+7*86400000);return {token,id:p.id}});
   }
   auth(token,aid){if(!token||token.length!==64)fail(401,'请重新入场');const p=this.get('SELECT p.id,p.activity,p.nickname FROM sessions s JOIN people p ON p.id=s.person WHERE s.token=? AND s.expires>?',hash(token),Date.now());if(!p||p.activity!==aid)fail(401,'请重新入场');return p}
-  phase(a,r,now){if(a.finished)return 'FINISHED';if(!r)return 'LOBBY';if(r.status==='ACTIVE'){if(now<r.start)return 'COUNTDOWN';if(r.deadline!==null&&now>=r.deadline)return this.rules(a).autoReveal?'REVEALED':'LOCKED'}return r.status}
+  phase(a,r,now){if(a.finished)return 'FINISHED';if(!r)return 'LOBBY';if(r.status==='DRAWN')return now<r.start?'COUNTDOWN':'REVEALED';if(r.status==='ACTIVE'){if(now<r.start)return 'COUNTDOWN';if(r.deadline!==null&&now>=r.deadline)return this.rules(a).autoReveal?'REVEALED':'LOCKED'}return r.status}
   participant(p){return p?{id:p.id,nickname:p.nickname,avatar:''}:null}
   publicState(aid,person=null,admin=false){
     const a=this.activity(aid),now=Date.now(),rules=this.rules(a);let r=this.round(a);if(rules.mode==='money'&&r?.status==='ACTIVE'&&r.deadline<=now){this.tx(()=>this.settleMoney(a,r,now));r=this.round(a)}const phase=this.phase(a,r,now);
     const roster=[];
     const count=admin?this.get('SELECT count(*) AS n FROM people WHERE activity=?',aid).n:undefined;
+    if(rules.mode==='lottery')return this.lotteryState(a,r,phase,now,rules,person,admin,count);
     const total=this.get('SELECT count(*) AS n FROM rounds WHERE activity=?',aid).n;
     let round=null;
     const awards=r&&!(rules.mode==='money'&&['ACTIVE','COUNTDOWN','WAITING'].includes(phase))?this.all('SELECT w.id AS awardId,w.rank,w.won_at,w.claimed,p.id,p.nickname,p.avatar IS NOT NULL AS has_avatar FROM awards w JOIN people p ON p.id=w.person WHERE w.round=? ORDER BY w.rank',r.id):[];
@@ -259,7 +336,7 @@ export class Store {
   }
   submit(aid,p,body,received){
     const rid=str(body.roundId,64,'轮次'),req=str(body.requestId,80,'请求ID'),answer=str(body.answer,100,'答案');
-    return this.tx(()=>{const a=this.activity(aid),r=this.round(a),rules=this.rules(a);if(rules.mode==='money')fail(409,'请使用数钞票接口');const previous=this.get('SELECT result,seq FROM submissions WHERE round=? AND person=? AND request=?',rid,p.id,req);const award=this.get('SELECT rank FROM awards WHERE round=? AND person=?',rid,p.id);if(previous)return {result:previous.result,seq:previous.seq,rank:previous.result==='WINNER'?award?.rank:null,replayed:true};if(!r||r.id!==rid||this.phase(a,r,received)!=='ACTIVE')return {result:'CLOSED'};
+    return this.tx(()=>{const a=this.activity(aid),r=this.round(a),rules=this.rules(a);if(rules.mode==='lottery')fail(409,'抽奖活动无需答题');if(rules.mode==='money')fail(409,'请使用数钞票接口');const previous=this.get('SELECT result,seq FROM submissions WHERE round=? AND person=? AND request=?',rid,p.id,req);const award=this.get('SELECT rank FROM awards WHERE round=? AND person=?',rid,p.id);if(previous)return {result:previous.result,seq:previous.seq,rank:previous.result==='WINNER'?award?.rank:null,replayed:true};if(!r||r.id!==rid||this.phase(a,r,received)!=='ACTIVE')return {result:'CLOSED'};
       if(award)return {result:'ALREADY_WON',rank:award.rank};
       const won=this.get('SELECT count(*) AS n FROM awards WHERE round=?',rid).n;if(won>=rules.winnersPerRound&&!rules.manualEnd)return {result:'CLOSED'};
       if(rules.maxWins>0&&this.get('SELECT count(*) AS n FROM awards w JOIN rounds rr ON rr.id=w.round WHERE rr.activity=? AND w.person=?',aid,p.id).n>=rules.maxWins)return {result:'WIN_LIMIT'};
@@ -270,7 +347,19 @@ export class Store {
       return {result,seq:Number(row.lastInsertRowid),rank};
     });
   }
-  control(aid,action,body={}){this.settleDueMoney();return this.tx(()=>{const a=this.activity(aid),r=this.round(a),now=Date.now(),phase=this.phase(a,r,now);if(action==='claim'){const updated=this.run('UPDATE awards SET claimed=1 WHERE id=? AND round IN (SELECT id FROM rounds WHERE activity=?)',body.awardId??'',aid);if(!updated.changes)fail(404,'中奖记录不存在');return {ok:true}}if(action==='delete'){if(!a.finished)fail(409,'请先结束活动');this.run('DELETE FROM activities WHERE id=?',aid);return {ok:true}}if(a.finished)fail(409,'活动已结束');
+  control(aid,action,body={}){this.settleDueMoney();return this.tx(()=>{const a=this.activity(aid),r=this.round(a),now=Date.now(),phase=this.phase(a,r,now);
+    const rules=this.rules(a);
+    if(rules.mode==='lottery'){
+      if(action==='claim'){
+        if(!r||!['REVEALED','FINISHED'].includes(phase))fail(409,'尚未公布中奖结果');
+        const updated=this.run('UPDATE lottery_awards SET claimed=1 WHERE id=? AND round=?',body.awardId??'',r.id);
+        if(!updated.changes)fail(404,'中奖记录不存在');
+        return {ok:true};
+      }
+      if(action==='draw'&&!a.finished)return this.#drawLottery(a,rules,now);
+      if(!['finish','delete'].includes(action))fail(409,'当前抽奖活动不可执行此操作');
+    }
+    if(action==='claim'){const updated=this.run('UPDATE awards SET claimed=1 WHERE id=? AND round IN (SELECT id FROM rounds WHERE activity=?)',body.awardId??'',aid);if(!updated.changes)fail(404,'中奖记录不存在');return {ok:true}}if(action==='delete'){if(!a.finished)fail(409,'请先结束活动');this.run('DELETE FROM activities WHERE id=?',aid);return {ok:true}}if(a.finished)fail(409,'活动已结束');
     if(action==='next'){if(!['LOBBY','REVEALED'].includes(phase))fail(409,'请先公布本轮结果');const n=this.get('SELECT id FROM rounds WHERE activity=? AND pos=?',aid,a.current+1);if(!n)fail(409,'没有下一题');this.run('UPDATE activities SET current=current+1 WHERE id=?',aid)}
     else if(action==='start'){if(phase!=='WAITING')fail(409,'本轮不可开始');if(r.music){const song=JSON.parse(r.music);if(body.roundId!==r.id||!Number.isFinite(body.durationMs)||Math.abs(body.durationMs-song.durationMs)>1500)fail(409,'音频未就绪或时长变化，请先检查资源');const duration=Math.ceil(body.durationMs);if(duration<1000||duration>1800000)fail(400,'音频时长无效');this.run("UPDATE rounds SET status='ACTIVE',start=?,deadline=? WHERE id=?",now,now+duration+10000,r.id)}else{const start=now+(this.rules(a).mode==='money'?4000:3000);this.run("UPDATE rounds SET status='ACTIVE',start=?,deadline=? WHERE id=?",start,this.rules(a).seconds>0?start+this.rules(a).seconds*1000:null,r.id)}}
     else if(action==='music-progress'){if(!r?.music||body.roundId!==r.id)fail(409,'播放事件不属于当前歌曲');if(phase!=='ACTIVE')return {ok:true};const song=JSON.parse(r.music);if(!Number.isFinite(body.positionMs)||body.positionMs<0||body.positionMs>song.durationMs+1500)fail(400,'播放进度无效');const remaining=Math.max(0,song.durationMs-body.positionMs);this.run('UPDATE rounds SET deadline=? WHERE id=?',Math.ceil(now+remaining+10000),r.id)}
@@ -278,6 +367,13 @@ export class Store {
     else if(action==='stop'){if(!['ACTIVE','COUNTDOWN'].includes(phase))fail(409,'当前不可停止');if(this.rules(a).mode==='money'&&phase==='ACTIVE'){this.settleMoney(a,r,now);return {ok:true}}this.run('UPDATE rounds SET status=?,deadline=? WHERE id=?',this.rules(a).autoReveal?'REVEALED':'LOCKED',now,r.id)}
     else if(action==='reveal'){if(phase!=='LOCKED')fail(409,'当前不可公布');this.run("UPDATE rounds SET status='REVEALED' WHERE id=?",r.id)}
     else if(action==='finish'){if(!['LOBBY','WAITING','REVEALED'].includes(phase))fail(409,'请先结束并公布本轮');this.run('UPDATE activities SET finished=1 WHERE id=?',aid)}else fail(400,'未知操作');return {ok:true}})}
-  winners(aid){this.settleDueMoney();this.activity(aid);return this.all('SELECT w.id AS awardId,r.id AS roundId,r.pos+1 AS number,w.rank,r.prize,w.claimed,w.won_at-r.start AS elapsedMs,p.nickname FROM awards w JOIN rounds r ON r.id=w.round JOIN people p ON p.id=w.person WHERE r.activity=? ORDER BY r.pos,w.rank',aid).map(w=>({...w,prize:PRIZE_NAME,score:this.get('SELECT m.score FROM money_scores m JOIN awards aw ON aw.round=m.round AND aw.person=m.person WHERE aw.id=?',w.awardId)?.score??null}))}
+  winners(aid){
+    this.settleDueMoney();
+    const a=this.activity(aid);
+    if(this.rules(a).mode==='lottery'){
+      const r=this.round(a);
+      return r&&Date.now()>=r.start?this.lotteryWinners(r.id):[];
+    }
+    return this.all('SELECT w.id AS awardId,r.id AS roundId,r.pos+1 AS number,w.rank,r.prize,w.claimed,w.won_at-r.start AS elapsedMs,p.nickname FROM awards w JOIN rounds r ON r.id=w.round JOIN people p ON p.id=w.person WHERE r.activity=? ORDER BY r.pos,w.rank',aid).map(w=>({...w,prize:PRIZE_NAME,score:this.get('SELECT m.score FROM money_scores m JOIN awards aw ON aw.round=m.round AND aw.person=m.person WHERE aw.id=?',w.awardId)?.score??null}))}
   close(){this.statements.clear();this.moneyLeaderboardCache.clear();this.db.close()}
 }

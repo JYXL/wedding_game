@@ -24,7 +24,7 @@ test('gateway integration: public QR, 300 guests, participant auth, and admin is
   let ready=false;for(let i=0;i<100;i++){try{if((await fetch(base+'/health')).ok){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,50))}assert.ok(ready);
   assert.equal((await(await request(pub,'/health')).json()).lanOrigin,origin);
   assert.equal((await request(base,'/admin')).status,200);assert.equal((await request(pub,'/play')).status,200);
-  for(const f of ['/app.js','/style.css','/money.js','/money-audio.js','/money-bgm-admin.js','/music-admin.js','/audio/cash.mp3'])assert.equal((await request(pub,f)).status,200,f);
+  for(const f of ['/app.js','/lottery.js','/style.css','/money.js','/money-audio.js','/money-bgm-admin.js','/music-admin.js','/audio/cash.mp3'])assert.equal((await request(pub,f)).status,200,f);
   const a=await(await request(base,'/api/admin/activities',{mode:'money',capacity:300},key)).json(),p='/api/activity/'+a.id+'/';
   assert.equal(await(await request(base,p+'qr',null,key)).text(),qrSvg(origin+'/play?id='+a.id));
   for(const route of ['/admin','/screen','/api/admin/activities','/audio/money-bgm.mp3','/audio/wedding-bgm.mp3',p+'music',p+'winners',p+'qr',p+'qr-public'])assert.equal((await request(pub,route,null,key)).status,403,route);
@@ -52,7 +52,7 @@ test('remote admin is exposed only through trusted HTTPS proxy and valid admin t
   assert.equal((await request('/api/admin/activities',{https:true,token:'wrong'})).status,401,'wrong admin token is rejected');
   assert.equal((await request('/api/admin/activities',{token:key})).status,426,'admin token must never be accepted over HTTP');
   assert.equal((await request('/admin',{https:true})).status,200,'admin login shell is available over HTTPS');
-  for(const f of ['/style.css','/app.js','/music-admin.js','/money-bgm-admin.js'])assert.equal((await request(f,{https:true})).status,200,f);
+  for(const f of ['/style.css','/app.js','/lottery.js','/music-admin.js','/money-bgm-admin.js'])assert.equal((await request(f,{https:true})).status,200,f);
   const headers={token:key,https:true};
   const rows=await(await request('/api/admin/activities',headers)).json();assert.deepEqual(rows,[]);
   const created=await request('/api/admin/activities',{...headers,method:'POST',data:{mode:'money',capacity:300}});assert.equal(created.status,201);

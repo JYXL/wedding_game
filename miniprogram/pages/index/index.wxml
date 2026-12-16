@@ -11,6 +11,19 @@
     <view wx:if="{{demo}}" class="muted">当前为开发演示模式</view>
   </view>
   <block wx:else>
+    <view wx:if="{{state.mode==='lottery'}}" class="panel center">
+      <view class="muted">抽奖名额 {{state.rules.winnersPerRound}} 人</view>
+      <view class="title">{{state.nickname}}</view>
+      <view wx:if="{{state.phase==='LOBBY'}}" class="muted">已加入抽奖，请等待主持人开奖</view>
+      <view wx:elif="{{state.phase==='COUNTDOWN'}}" class="gold big">{{countdown}}</view>
+      <view wx:elif="{{mine.length}}" class="gold">
+        <view>恭喜中奖！</view>
+        <view class="title">{{mine[0].kind==='gift'?'婚礼礼品 · ':''}}{{mine[0].prize}}</view>
+        <view>{{mine[0].claimed?'已领取':'待领取'}}</view>
+      </view>
+      <view wx:else class="muted">{{round?'本次未中奖，感谢参与！':'活动已结束，本场未开奖'}}</view>
+    </view>
+    <block wx:else>
     <view class="muted">第 {{state.number}} / {{state.total}} {{state.mode==='money'?'轮':'题'}}</view>
     <view wx:if="{{state.mode!=='money' || state.phase!=='ACTIVE'}}" class="panel center">
       <view class="tag">{{phaseLabel}}</view>
@@ -37,6 +50,8 @@
     </block>
     <view wx:if="{{state.phase!=='ACTIVE' && message}}" class="message {{messageError?'error-alert':'success-alert'}}">{{message}}</view>
     <view class="panel"><view class="gold">我的婚礼礼品</view><view wx:if="{{!mine.length}}" class="muted">暂无婚礼礼品</view><view wx:for="{{mine}}" wx:key="id" class="prize">第 {{item.number}} {{state.mode==='money'?'轮':'题'}} · 第 {{item.rank}} 名 · 婚礼礼品 · {{item.claimed?'已领取':'待领取'}}</view></view>
+    </block>
+    <view wx:if="{{state.mode==='lottery' && messageError && message}}" class="message error-alert">{{message}}</view>
     <view class="muted center" bindtap="leave">退出活动 / 切换活动</view>
   </block>
   <view wx:if="{{!joined && message}}" class="message {{messageError?'error-alert':'success-alert'}}">{{message}}</view>

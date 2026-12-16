@@ -9,7 +9,7 @@ $log = Join-Path 'reports' "verify-$stamp.txt"
 Start-Transcript -Path $log
 try {
   node --version
-  node --test tests/store.test.js tests/local.test.js tests/music.test.js tests/music-search.test.js tests/money.test.js tests/money-audio.test.js tests/public-gateway.test.js tests/public-direct.test.js tests/frp.test.js
+  node --test tests/store.test.js tests/lottery.test.js tests/local.test.js tests/music.test.js tests/music-search.test.js tests/money.test.js tests/money-audio.test.js tests/public-gateway.test.js tests/public-direct.test.js tests/frp.test.js
   if ($LASTEXITCODE -ne 0) { throw 'Unit/API tests failed.' }
   node tests/load.js $Participants
   if ($LASTEXITCODE -ne 0) { throw 'Load test failed.' }

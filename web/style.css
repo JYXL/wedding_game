@@ -13,3 +13,28 @@
 /* V1.7: money-only countdown and viewport-sized swipe surface. */
 .money-countdown{font-size:clamp(4rem,19vw,14rem);font-weight:900;color:#ffd166;line-height:1.15;letter-spacing:.04em;text-shadow:0 0 24px #ffd16644;margin:12px 0}.screen .money-countdown{font-size:clamp(8rem,22vw,18rem)}
 .play.money-active main{padding:8px 12px 24px}.play.money-active #title{font-size:24px;margin:4px 0}.play.money-active #playTag{font-size:10px}.play.money-active #notice:not(.err){display:none}.play.money-active #stats{font-size:13px;margin:4px 0}.play.money-active #roundView{padding:5px 10px;margin:4px 0}.play.money-active #roundView .money-clock{font-size:24px}.play.money-active .money-play{padding:0}.play.money-active .money-score{font-size:clamp(24px,7vw,40px);line-height:1.2}.play.money-active .money-play>p{margin:4px 0;font-size:13px}.play.money-active .money-pad{height:60vh;height:60dvh;min-height:0;padding:12px 8px 34px}.play.money-active .money-note{width:96%;max-width:none;max-height:85%;aspect-ratio:1.55}.play.money-active .money-note strong{font-size:clamp(3rem,16vw,6rem)}.play.money-active .money-arrow{bottom:10px}
+
+/* 随机抽奖 */
+#lotterySetup form{margin-top:12px}
+.gift-row{display:grid;grid-template-columns:minmax(0,1fr) 5.5em auto;align-items:end;gap:10px;margin:10px 0}
+.gift-row label{margin:0;min-width:0}
+.play #mine{overflow-wrap:anywhere}
+.gift-row input{margin-top:5px}
+.lottery-summary{color:var(--gold);font-weight:700;overflow-wrap:anywhere}
+#roundView[data-lottery]{text-align:center;overflow-wrap:anywhere;background:radial-gradient(ellipse at top,#40305b,#232647 75%);border-color:#ac885f}
+#roundView[data-lottery] .big{color:var(--gold)}
+.lottery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px}
+.lottery-card{border-radius:16px;padding:18px 12px;border:1px solid #b69051;background:linear-gradient(145deg,#553654,#372644);display:grid;align-content:center;gap:10px;overflow-wrap:anywhere;min-width:0}
+.lottery-card strong{font-size:clamp(22px,2.6vw,38px);line-height:1.25}
+.lottery-card span{color:#ffe7aa;font-weight:700;font-size:clamp(16px,1.6vw,24px)}
+.lottery-card.redPacket{background:linear-gradient(145deg,#a52c47,#711f3b)}
+.lottery-card.redPacket span{justify-self:center;background:#ffdf92;color:#781f35;padding:2px 16px;border-radius:30px}
+.screen #roundView[data-lottery]{display:grid;align-content:center;min-height:0}
+.screen #roundView[data-lottery] h2{color:var(--gold);font-size:clamp(24px,3vw,46px)}
+.screen .lottery-card{min-height:17vh}
+@media(min-width:1000px){.screen .lottery-grid{grid-template-columns:repeat(auto-fit,minmax(22%,1fr))}}
+@media(max-width:480px){.gift-row{grid-template-columns:1fr 4em auto;gap:5px}.gift-row button{padding:11px 8px}}
+@media(prefers-reduced-motion:no-preference){
+  .lottery-card,#roundView[data-lottery] .big{animation:lottery-in .38s ease-out}
+  @keyframes lottery-in{from{opacity:0;transform:translateY(12px)}}
+}

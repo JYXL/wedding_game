@@ -4,6 +4,16 @@
 
 面向 300 人婚礼/年会抢答。支持 Windows 本地部署，以及 Linux systemd 公网部署；宾客通过手机浏览器扫码答题。无需云服务器、域名、Docker、微信 AppID 或 npm 外部依赖。Node.js 22.13+（建议 24 LTS）内置 HTTP/SQLite。此版保留 V1.0 微信小程序源码，但默认纯局域网入口是网页二维码，不是微信小程序码。
 
+## 随机抽奖
+
+1. 在主持人控制台展开「随机抽奖 / 创建活动」，填写人数上限和抽奖名额。名额为 1 至人数上限之间的整数，最多 500 人。
+2. 点击「添加礼品」，分别填写名称和份数。**红包数 = 抽奖名额 − 所有婚礼礼品的份数之和**。例如，10 个名额配 2 份喜糖、1 份香薰，系统会分配 7 个红包。礼品可留空，也可占满全部名额。
+3. 创建活动并打开现场大屏，让宾客扫本场活动的二维码入场。抽奖使用独立名单，不会自动导入其他游戏的参与者。人数不足时不能开奖。
+4. 确认宾客到齐后点击「开始抽奖」。系统锁定名单，随机抽取不同的入场身份并分配奖品。每场只能开奖一次，每个身份最多中一次。网页端按浏览器身份识别，请提醒宾客不要更换浏览器或设备重复入场。
+5. 倒计时 3 秒后，大屏在每位中奖者的昵称下展示红包或具体礼品，超过 8 人自动翻页。宾客可在手机上查看自己的结果。主持人可在「中奖及领奖记录」里确认领取或导出 CSV。红包由现场发放，系统仅记录奖品和领取状态。
+
+启动时自动新建 `lottery_awards` 表。刷新、服务重启或结束活动后仍保留结果，删除活动会同时删除该场的抽奖记录。
+
 ## Linux standalone deployment (V2.2)
 
 The project can run directly on Linux as a systemd service. See [LINUX-DEPLOY.md](LINUX-DEPLOY.md). In raw HTTP/IP mode the participant gateway and remote admin UI share `0.0.0.0:3000`; the game/admin backend remains loopback-only at `127.0.0.1:3001`. To enable remote admin over plain HTTP by public IP, run `sudo bash scripts/configure-admin-http.sh` (or pass a public IPv4). The URL becomes `http://PUBLIC_IP:3000/admin`; admin APIs still require the 32+ character bearer token, but HTTP does not encrypt it. Use this only on a trusted network; HTTPS remains strongly recommended for public/untrusted networks. Optional HTTPS domain/IP modes remain available through `configure-admin-https.sh` and `configure-admin-ip.sh`. The installer opens TCP 3000-3010 in UFW/firewalld where available. Startup detects Linux public IPv4 using IPIP first and fallback providers; IP detection does not prove inbound reachability. The existing Windows + FRP V2.2 deployment remains supported.
