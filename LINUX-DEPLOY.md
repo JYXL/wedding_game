@@ -22,7 +22,7 @@ The default public URL is `http://<detected-public-ip>:3000`.
 | TCP 443 | Caddy public listener (domain mode) | Domain HTTPS and remote admin |
 | TCP 3003-3010 | No default listener | Reserved for future services; firewall range is opened as requested |
 
-The gateway forwards an explicit participant allowlist. In raw HTTP/IP mode, the gateway listens on `0.0.0.0:3000`; run `sudo bash scripts/configure-admin-http.sh` to enable `/admin` over HTTP. Admin APIs still require the 32+ character bearer key, but HTTP does not encrypt it. In HTTPS mode (domain or IP), Caddy is the public entry and the gateway binds to loopback on port 3002; plain HTTP admin requests are rejected. `/screen`, unrelated private routes and the backend port remain blocked. The backend stays on loopback; do not change its bind to `0.0.0.0`.
+The gateway forwards an explicit participant allowlist. In raw HTTP/IP mode, the gateway listens on `0.0.0.0:3000`; run `sudo bash scripts/configure-admin-http.sh` to enable `/admin` over HTTP. Admin APIs still require the 32+ character bearer key, but HTTP does not encrypt it. In HTTPS mode (domain or IP), Caddy is the public entry and the gateway binds to loopback on port 3002; plain HTTP admin requests are rejected. The host can open `/screen` after signing in. Unrelated private routes and the backend port remain blocked. The backend stays on loopback; do not change its bind to `0.0.0.0`.
 
 The installer adds TCP 3000-3010 rules to UFW or firewalld when available. It does not enable an inactive firewall automatically. You must also allow the selected public entry port in the cloud provider security group/network ACL. Raw HTTP mode needs inbound TCP 3000 only. IP HTTPS mode additionally needs TCP 80 for ACME HTTP-01; domain HTTPS mode needs TCP 80/443.
 
@@ -151,7 +151,7 @@ This uses Caddy on TCP 443, with the gateway on `127.0.0.1:3002` and backend on 
 - `/admin` is served only through HTTPS.
 - All `/api/admin/*`, activity controls, winners, QR generation, song management and private music endpoints require the 32+ character admin bearer key.
 - The gateway trusts `X-Forwarded-Proto: https` only when the TCP peer is loopback (Caddy on the same host).
-- `/screen` is not automatically exposed by enabling remote admin.
+- Open the display from the signed-in admin browser. The remote gateway requires the host session for `/screen`, the entry QR code and the countdown and background audio. Guest access stays restricted to participant routes.
 - The game backend remains bound to `127.0.0.1:3001`; the HTTPS-mode gateway remains bound to `127.0.0.1:3002`.
 - Never put the admin key in a URL, QR code, chat or source control. Read it over SSH from the configured data directory.
 

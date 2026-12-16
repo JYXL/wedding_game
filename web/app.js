@@ -11,7 +11,8 @@ function notice(msg='',err=false){const n=$('notice');if(n){n.textContent=msg;n.
 let aid=new URLSearchParams(location.search).get('id')||'', auth='', state=null, demo=false,local=false,lanOrigin='';
 const randomId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
 const path=(suffix='state')=>`/api/activity/${aid}/${suffix}`;
-async function api(url,method='GET',data,token=auth){const r=await fetch(url,{method,credentials:page==='play'?'omit':'same-origin',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify(data):undefined,cache:'no-store',signal:AbortSignal.timeout(10000)});const v=await r.json();if(!r.ok)throw Object.assign(new Error(v.error||'请求失败'),{status:r.status});return v}
+// A screen opened by the host must poll public state, never the host's answers.
+async function api(url,method='GET',data,token=auth){const r=await fetch(url,{method,credentials:page==='admin'?'same-origin':'omit',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify(data):undefined,cache:'no-store',signal:AbortSignal.timeout(10000)});const v=await r.json();if(!r.ok)throw Object.assign(new Error(v.error||'请求失败'),{status:r.status});return v}
 
 const phases={LOBBY:'等待入场',WAITING:'等待主持人开始',COUNTDOWN:'准备抢答',ACTIVE:'抢答进行中',LOCKED:'本轮已结束，等待公布',REVEALED:'本轮结果',FINISHED:'活动结束'};
 function renderCommon(s,admin=false){document.body.classList.toggle('money-active',s.mode==='money'&&s.phase==='ACTIVE');$('title').textContent=s.name;document.title=s.name+' · YU & LAO WEDDING GAMES';
@@ -152,7 +153,35 @@ async function admin(){let stop=()=>{},qrBlob=null,lastRecords=[],lastKey='',las
     }catch(e){notice(e.message,true)}
   };
 }
-async function screen(){if(!aid)return notice('缺少活动 ID',true);const presentation=installMoneyPresentation({screen:true,hint:$('moneyAudioHint')});$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();const h=await api('/health','GET',undefined,'');if(h.local){$('qrHint').textContent=h.public?'扫码入场 · 使用互联网':'连接现场 Wi-Fi 后扫码入场';$('joinLink').textContent=h.lanOrigin+'/play?id='+aid;}let qrReady=false,lastQr=0;loop(async()=>{const s=await api(path(),'GET',undefined,'');renderCommon(s);presentation.update(s);const lobby=['LOBBY','WAITING'].includes(s.phase);if(lobby&&!qrReady&&Date.now()-lastQr>4000){lastQr=Date.now();const r=await fetch(path('qr-public'));if(r.ok){$('qrScreen').src=URL.createObjectURL(await r.blob());qrReady=true}}show('qrBox',lobby&&qrReady);notice()},650)}
+async function screen(){
+  if(!aid)return notice('缺少活动 ID',true);
+  const presentation=installMoneyPresentation({screen:true,hint:$('moneyAudioHint')});
+  $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+  const h=await api('/health');
+  if(h.local){
+    $('qrHint').textContent=h.public?'扫码入场 · 使用互联网':'连接现场 Wi-Fi 后扫码入场';
+    $('joinLink').textContent=h.lanOrigin+'/play?id='+aid;
+  }
+  let qrReady=false,lastQr=0,loginRequired=false;
+  loop(async()=>{
+    const s=await api(path());
+    renderCommon(s);
+    presentation.update(s);
+    const lobby=['LOBBY','WAITING'].includes(s.phase);
+    if(lobby&&!qrReady&&Date.now()-lastQr>4000){
+      lastQr=Date.now();
+      const r=await fetch(path('qr-public'),{credentials:'same-origin'});
+      loginRequired=r.status===401||r.status===403;
+      if(r.ok){
+        $('qrScreen').src=URL.createObjectURL(await r.blob());
+        qrReady=true;
+      }
+    }
+    show('qrBox',lobby&&qrReady);
+    if(lobby&&loginRequired)notice('请在同一浏览器重新登录主持人后台，再打开现场大屏',true);
+    else notice();
+  },650);
+}
 async function play(){
   if(!aid)return notice('缺少活动 ID',true);
   let roundId='',selected='',pending=null,busy=false,answerBox=$('answers');

@@ -19,7 +19,9 @@ export function adminRoute(method, path) {
   if (method === 'GET' && path === '/admin') return 'ui';
   if (path === '/api/admin/session' && ['GET','POST','DELETE'].includes(method)) return 'api';
   if (path.startsWith('/api/admin/')) return 'api';
-  if (method === 'GET' && path === '/audio/money-bgm.mp3') return 'api';
+  if (method === 'GET' && (path === '/screen' ||
+      /^\/audio\/(?:ready|three|two|one|money-bgm)\.mp3$/.test(path) ||
+      new RegExp(`^${activity(activityId)}/qr-public$`).test(path))) return 'screen';
   if (method === 'GET' && new RegExp(`^${activity(activityId)}/(?:music|qr|winners)$`).test(path)) return 'api';
   if (method === 'POST' && new RegExp(`^${activity(activityId)}/control/[a-z-]+$`).test(path)) return 'api';
   return false;
@@ -60,6 +62,7 @@ export function createGateway({port, adminToken, instance, adminPublic = false, 
     if(adminKind || adminState){
       if(!adminPublic)return reject(403,'Remote admin access is disabled');
       if(adminRequireHttps && !secureViaTrustedProxy(req))return reject(426,'Remote admin access requires HTTPS. Configure Caddy and use the HTTPS domain.');
+      if(adminKind==='screen'&&!adminCredential&&!adminSession)return reject(403,'请先在同一浏览器登录主持人后台，再打开现场大屏');
       // The backend validates the bearer token or HttpOnly admin session cookie.
       // The gateway only enforces the exposure policy and never trusts cookie presence as authentication.
     }else if(!publicRoute(req.method,path)){
@@ -72,6 +75,9 @@ export function createGateway({port, adminToken, instance, adminPublic = false, 
 
     const headers={host:`127.0.0.1:${port}`,'x-forwarded-host':String(req.headers.host||''),'x-forwarded-proto':(loopback(req.socket.remoteAddress)&&String(req.headers['x-forwarded-proto']||'').toLowerCase()==='https')?'https':(req.socket.encrypted?'https':'http'),'x-forwarded-for':String(req.socket.remoteAddress||'')};
     for(const k of ['authorization','cookie','origin','sec-fetch-site','content-type','content-length','accept','accept-encoding'])if(req.headers[k]!==undefined)headers[k]=req.headers[k];
+    // Direct LAN screens need no login. Mark proxied screen resources for
+    // authentication by the backend, which owns the session store.
+    if(adminKind==='screen')headers['x-wg-require-admin']='1';
     const upstream=http.request({hostname:'127.0.0.1',port,path:raw,method:req.method,headers,agent,timeout:15000},r=>{
       const out={...r.headers};for(const k of ['connection','keep-alive','transfer-encoding','upgrade','proxy-authenticate','trailer'])delete out[k];
       if(instance&&path==='/health'){out['x-wg-instance']=instance;out['cache-control']='no-store';}

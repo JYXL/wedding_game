@@ -31,8 +31,23 @@ test('admin session login issues HttpOnly cookie, restores automatically, and lo
     assert.equal((await req('/api/admin/session',{cookie})).status,200,'page reload restores session from cookie');
     const rows=await req('/api/admin/activities',{cookie});assert.equal(rows.status,200,'HttpOnly cookie authorizes admin APIs without exposing bearer token to JavaScript');assert.deepEqual(await rows.json(),[]);
     const created=await req('/api/admin/activities',{method:'POST',cookie,data:{mode:'money',capacity:300}});assert.equal(created.status,201);
+    const {id}=await created.json();
+    const screen='/screen?id='+id;
+    const qr='/api/activity/'+id+'/qr-public';
+    const resources=[screen,qr,...['ready','three','two','one','money-bgm'].map(name=>'/audio/'+name+'.mp3')];
+    for(const path of resources){
+      assert.equal((await req(path)).status,403,path);
+      assert.equal((await req(path,{cookie:'wg_admin_session=invalid'})).status,401,path);
+      const response=await req(path,{cookie});
+      assert.equal(response.status,200,path);
+      assert.equal(response.headers.get('cache-control'),'no-store');
+      if(path===screen)assert.match(await response.text(),/data-page="screen"/);
+      else if(path===qr)assert.match(response.headers.get('content-type'),/^image\/svg/);
+      else assert.equal(response.headers.get('content-type'),'audio/mpeg');
+    }
     const logout=await req('/api/admin/session',{method:'DELETE',cookie});assert.equal(logout.status,200);
     assert.match(logout.headers.get('set-cookie')||'',/Max-Age=0/);
+    assert.equal((await req(screen,{cookie})).status,401,'logout also revokes remote screen access');
     assert.equal((await req('/api/admin/session',{cookie})).status,401,'revoked session cannot be restored');
     assert.equal((await req('/api/admin/activities',{cookie})).status,401,'revoked session cannot access admin APIs');
   }finally{

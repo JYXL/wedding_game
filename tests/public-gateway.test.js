@@ -62,7 +62,14 @@ test('remote admin is exposed only through trusted HTTPS proxy and valid admin t
   assert.equal((await request(p+'winners',headers)).status,200);
   assert.equal((await request(p+'music',headers)).status,409,'non-music activity has no playable song');
   assert.equal((await request('/api/admin/sample',headers)).status,200);
-  assert.equal((await request('/screen',{https:true})).status,403,'screen is not implicitly exposed with admin');
+  const screen='/screen?id='+activity.id;
+  assert.equal((await request(screen,{https:true})).status,403,'screen requires a host login');
+  assert.equal((await request(screen,{token:key})).status,426,'screen follows HTTPS policy');
+  assert.equal((await request(screen,headers)).status,200);
+  const qr=await request(p+'qr-public',headers);
+  assert.equal(qr.status,200);
+  assert.equal(await qr.text(),qrSvg(origin+'/play?id='+activity.id));
+  assert.equal((await request('/audio/wedding-bgm.mp3',headers)).status,403,'other private assets stay blocked');
   assert.equal((await request('/api/admin/activities',{https:true,token:key+'x'})).status,401);
   const participant=await request(p+'join',{method:'POST',data:{demoId:'guest-1',nickname:'Guest',consent:true}});assert.equal(participant.status,200,'participant routes remain available over direct HTTP');
  }finally{await close(gateway);if(child.exitCode===null&&child.signalCode===null){const done=new Promise(r=>child.once('exit',r));child.kill();await done}await rm(dir,{recursive:true,force:true});}

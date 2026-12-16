@@ -34,7 +34,7 @@ sudo journalctl -u wedding-games -f
 - 「数钞票 / 创建活动」内的背景音乐区只管理文件、试听和起播位置。选择文件后输入起播秒数（默认 0，可带小数），试听并保存；不换文件时可修改秒数并点击「保存起播位置」。每轮由该点开始，剩余片段循环至游戏结束；禁止负数及超过已知音频长度的起点。环境变量指定的旧 MP3 时长由浏览器解码，超出真实时长时停止背景音乐播放，不回退到 0 秒；请重新设置有效起点。建议在开始前试听并核对。
 - V2.1 循环修复：例如起点 5 秒，试听和大屏均反复播放 `[5, 音频末尾)`，不返回 0 秒。大屏每轮首次起播、解除静音或重新加载音乐时均从设定起点开始，不因状态轮询延迟跳过片段；游戏截止仍按服务器时间停止音乐。试听可手动暂停。
 - 新版默认音源是本次上传的音频；保留既有用户导入优先级。如果旧版已导入别的音乐，点击「恢复默认音乐」；若仍设置 MONEY_BGM_FILE 或存在 data/music/victory-45s.mp3，先清除该配置或移走旧默认文件（先备份），再重启。旧配置、数据库及曲库不会被覆盖。恢复默认重置起播位置为 0，不改变声音开关。
-- 音频文件只用于你的活动部署，请确认有现场播放权，不要将含该音频的项目公开分发。大屏应使用本机地址打开；自定义及本次默认背景音乐 HTTP 路径限制本机访问，公网反向代理必须禁止 `/audio/money-bgm.mp3`（代理回源可能被识别为本机）。
+- 音频文件只用于你的活动部署，请确认有现场播放权，不要将含该音频的项目公开分发。使用远程主持人后台时，请登录后在同一浏览器点击「打开现场大屏」。大屏、入场码和数钞票音频通过项目网关验证主持人身份。仅开放宾客入口时请用本机大屏，切勿将公网代理直接指向后端。
 - V2.1 基线 38 项 Node 自动化测试通过；Chromium 离线真实音频引擎循环边界及 HTML 音频试听循环测试通过。未重跑 300 人专项压测，未完成真实手机/Windows 联动验收。
 
 以下历史章节保留供参考，如与 V2.2 最新说明冲突，以本节为准。
@@ -350,7 +350,7 @@ The Linux deployment can expose the host admin page from outside the local netwo
 sudo bash scripts/configure-admin-https.sh games.example.com
 ```
 
-This installs/configures Caddy, reverse-proxies HTTPS to `127.0.0.1:3002`, sets `WG_PUBLIC_ORIGIN=https://games.example.com`, and restarts Wedding Games. In HTTPS mode the gateway automatically binds to loopback, leaving Caddy as the only public web entry. You can also avoid a domain entirely with `sudo bash scripts/configure-admin-ip.sh`; it issues a short-lived public IP certificate and serves `https://PUBLIC_IP:3000/admin`. Open `https://games.example.com/admin` and enter the bearer key from `data/linux-public/admin-token.txt` (adjust the path if `WG_DATA_DIR` differs). In HTTPS mode, admin APIs, activity controls, winner export, music management and private audio require the admin key and HTTPS. Plain HTTP admin requests return 426; spoofed `X-Forwarded-Proto` from non-loopback clients is not trusted. The backend remains on `127.0.0.1:3001`; `/screen` is not exposed by this setting.
+This installs/configures Caddy, reverse-proxies HTTPS to `127.0.0.1:3002`, sets `WG_PUBLIC_ORIGIN=https://games.example.com`, and restarts Wedding Games. In HTTPS mode the gateway automatically binds to loopback, leaving Caddy as the only public web entry. You can also avoid a domain entirely with `sudo bash scripts/configure-admin-ip.sh`; it issues a short-lived public IP certificate and serves `https://PUBLIC_IP:3000/admin`. Open `https://games.example.com/admin` and enter the bearer key from `data/linux-public/admin-token.txt` (adjust the path if `WG_DATA_DIR` differs). In HTTPS mode, admin APIs, activity controls, winner export, music management and private audio require the admin key and HTTPS. Plain HTTP admin requests return 426; spoofed `X-Forwarded-Proto` from non-loopback clients is not trusted. The backend remains on `127.0.0.1:3001`; open `/screen` from the signed-in admin browser.
 
 Set `WG_ADMIN_PUBLIC=0` in `.env.linux` and restart `sudo systemctl restart wedding-games` to disable remote admin. SSH port forwarding remains an alternative. See `LINUX-DEPLOY.md` and `REMOTE-ADMIN.md` for the complete setup and firewall requirements.
 

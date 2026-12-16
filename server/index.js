@@ -97,6 +97,8 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: https:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   try{
     const url=new URL(req.url,'http://localhost'),p=url.pathname,m=req.method;
+    const remoteScreen=req.headers['x-wg-require-admin']==='1';
+    if(remoteScreen)requireAdmin(req);
     if(p==='/api/admin/session/login'&&m==='POST'){
       if(!requestHasSameOrigin(req))fail(403,'跨站登录请求已拒绝');
       const clientIp=isLoopback(req)&&req.headers['x-forwarded-for']?String(req.headers['x-forwarded-for']):String(req.socket.remoteAddress||'unknown');
@@ -126,7 +128,7 @@ const server=http.createServer(async(req,res)=>{
       if(a.custom&&!isLoopback(req)&&req.socket.remoteAddress!==req.socket.localAddress)fail(403,'Custom music is available only on the host PC');
       return binary(res,a.type,readFileSync(a.file),'no-store');
     }
-    if(m==='GET'&&assets[p]){if(p==='/play'&&!demo)fail(404,'仅本地演示模式开放');const f=assets[p];return binary(res,mime[f.split('.').pop()],readFileSync(resolve(root,'web',f)),f.startsWith('audio/')?'public, max-age=3600':'no-store')}
+    if(m==='GET'&&assets[p]){if(p==='/play'&&!demo)fail(404,'仅本地演示模式开放');const f=assets[p];return binary(res,mime[f.split('.').pop()],readFileSync(resolve(root,'web',f)),f.startsWith('audio/')&&!remoteScreen?'public, max-age=3600':'no-store')}
     if(m==='GET'&&p==='/health')return json(res,200,{ok:true,demo,local,lanOrigin,public:!!(local&&env.PUBLIC_ORIGIN)});
     if(p==='/api/admin/songs'){requireAdmin(req);if(m==='GET')return json(res,200,store.songs());if(m==='POST'){const song=validateSong(await body(req,32768),musicDir);if(song.kind==='url'){const track=await resolveCatalog(song.source);if(track.title!==song.title||track.artist!==song.artist)fail(409,'歌曲信息已变化，请重新搜索试听');}return json(res,201,store.saveSong(song))}}
     if(m==='POST'&&p==='/api/admin/music/search'){requireAdmin(req);limit(req,'music-search',60,60000);return json(res,200,await searchMusic(await body(req,8192)))}
