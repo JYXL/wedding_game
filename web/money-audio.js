@@ -6,6 +6,21 @@ export function createMoneyClock(clock=()=>performance.now()){
   let snapshot=null,anchor=0,base=0;
   return {update(s){if(s?.mode!=='money'||!s.round){snapshot=null;return}const at=clock();const same=snapshot?.round.id===s.round.id;const estimated=same?base+Math.max(0,at-anchor):s.now;anchor=at;base=Math.max(s.now,estimated);snapshot=s;},read(){if(!snapshot)return null;const {phase,round}=snapshot,now=base+Math.max(0,clock()-anchor);return {phase,id:round.id,cue:phase==='COUNTDOWN'?moneyCue(round.start,now):'',remaining:phase==='ACTIVE'?Math.max(0,round.deadline-now):0,now,start:round.start}}};
 }
+// Scan once after decoding. A quiet passage inside the track must stay intact.
+// Ignore a tail only if every channel stays below -60 dB for at least 250 ms.
+export function audibleEnd(buffer){
+  const {duration,length,sampleRate,numberOfChannels}=buffer;
+  let last=-1;
+  for(let channel=0;channel<numberOfChannels;channel++){
+    const samples=buffer.getChannelData(channel);
+    let i=length-1;
+    while(i>last&&Math.abs(samples[i])<.001)i--;
+    last=i;
+    if(length-1-last<sampleRate*.25)return duration;
+  }
+  return last<0?duration:(last+1)/sampleRate;
+}
+
 // Web Audio loop points are absolute positions in the original decoded buffer.
 // Never silently fall back to the excluded intro if a stale start is invalid.
 export function backgroundLoop(duration,start,elapsed=0){
@@ -20,10 +35,29 @@ export function startBackgroundSource(source,segment){
   source.start(0,segment.offset);
 }
 export function createSound(keys,volume=1){
-  let ctx=null,loading=null,buffers={},bgm=null,version='',generation=0,backgroundStart=0;const sources=new Set();
-  function prepare(){if(loading)return loading;try{const C=globalThis.AudioContext||globalThis.webkitAudioContext;if(!C)throw Error('Web Audio unsupported');if(!ctx)ctx=new C();const g=generation;loading=Promise.all(keys.filter(k=>!buffers[k]).map(async k=>{const r=await fetch('/audio/'+files[k]+'.mp3'+(k==='bgm'?'?v='+encodeURIComponent(version):''));if(!r.ok)throw Error('audio asset unavailable');const decoded=await ctx.decodeAudioData(await r.arrayBuffer());if(g===generation)buffers[k]=decoded})).then(()=>g===generation).catch(()=>{if(g===generation)loading=null;return false});return loading}catch{return Promise.resolve(false)}}
+  let ctx=null,loading=null,buffers={},bgm=null,version='',generation=0,backgroundStart=0,backgroundEnd=0;const sources=new Set();
+  function prepare(){
+    if(loading)return loading;
+    try{
+      const C=globalThis.AudioContext||globalThis.webkitAudioContext;
+      if(!C)throw Error('Web Audio unsupported');
+      if(!ctx)ctx=new C();
+      const g=generation;
+      loading=Promise.all(keys.filter(k=>!buffers[k]).map(async k=>{
+        const url='/audio/'+files[k]+'.mp3'+(k==='bgm'?'?v='+encodeURIComponent(version):'');
+        const r=await fetch(url);
+        if(!r.ok)throw Error('audio asset unavailable');
+        const decoded=await ctx.decodeAudioData(await r.arrayBuffer());
+        if(g!==generation)return;
+        if(k==='bgm')backgroundEnd=audibleEnd(decoded);
+        buffers[k]=decoded;
+      })).then(()=>g===generation).catch(()=>{if(g===generation)loading=null;return false});
+      return loading;
+    }catch{return Promise.resolve(false)}
+  }
   async function unlock(){const ready=prepare();try{if(ctx?.state!=='running')await ctx?.resume();return await ready&&ctx?.state==='running'}catch{return false}}
-  function play(k,loop=false,offset=0){if(ctx?.state!=='running'||!buffers[k])return null;const segment=loop?backgroundLoop(buffers[k].duration,backgroundStart,offset):null;if(loop&&!segment)return null;const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffers[k];source.loop=loop;gain.gain.value=volume*(k==='bgm'?.65:k==='cash'?.72:1);source.connect(gain);gain.connect(ctx.destination);sources.add(source);source.onended=()=>{sources.delete(source);if(bgm===source)bgm=null;source.disconnect();gain.disconnect()};if(loop)startBackgroundSource(source,segment);else source.start(0,0);return source}
+  function play(k,loop=false,offset=0){if(ctx?.state!=='running'||!buffers[k])return null;const end=k==='bgm'&&backgroundEnd>backgroundStart?backgroundEnd:buffers[k].duration;
+    const segment=loop?backgroundLoop(end,backgroundStart,offset):null;if(loop&&!segment)return null;const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffers[k];source.loop=loop;gain.gain.value=volume*(k==='bgm'?.65:k==='cash'?.72:1);source.connect(gain);gain.connect(ctx.destination);sources.add(source);source.onended=()=>{sources.delete(source);if(bgm===source)bgm=null;source.disconnect();gain.disconnect()};if(loop)startBackgroundSource(source,segment);else source.start(0,0);return source}
   function stopBackground(){const source=bgm;bgm=null;if(source){try{source.stop()}catch{}}}
   function stop(){for(const source of sources){try{source.stop()}catch{}}sources.clear();bgm=null}
   function setBackgroundVersion(v){if(version===v)return;version=v;generation++;stopBackground();delete buffers.bgm;loading=null;if(ctx)void prepare()}

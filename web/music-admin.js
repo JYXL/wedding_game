@@ -4,28 +4,108 @@ export function installMusic({api,notice,refresh,startGame,el,btn}){
   const form=$('musicForm'),preview=$('previewAudio'),live=$('liveAudio');
   let previewObject='',liveObject='',confirmed=null,loadedKey='',loading=null,playback=null,starting=false,revision=0,previewRevision=0,failedKey='',failedAt=0,lastProgress=0;
   const platforms={local:'本地文件',netease:'网易云音乐',qq:'QQ 音乐 / 腾讯音乐',other:'历史资源'};
-  let selected=null,localSource='',searchRevision=0;
+  let selected=null,localFile=null,uploadedSource='',searchRevision=0,saving=false;
   form.onsubmit=e=>e.preventDefault();
   const tell=(m,err=false)=>{$('musicNotice').textContent=m;$('musicNotice').className='message '+(err?'err':'ok')};
   function clearPreview(){previewRevision++;confirmed=null;preview.pause();preview.removeAttribute('src');preview.load();if(previewObject)URL.revokeObjectURL(previewObject);previewObject='';$('saveSong').disabled=true;$('confirmed').checked=false}
   function clearLive(){revision++;loadedKey='';loading=null;playback=null;live.pause();live.removeAttribute('src');live.load();if(liveObject)URL.revokeObjectURL(liveObject);liveObject=''}
-  function read(){const platform=$('songPlatform').value;return {title:$('songTitle').value.trim(),artist:$('songArtist').value.trim(),platform,kind:platform==='local'?'local':'url',source:platform==='local'?localSource:selected?.source||''}}
+  function read(){const platform=$('songPlatform').value;return {title:$('songTitle').value.trim(),artist:$('songArtist').value.trim(),platform,kind:platform==='local'?'local':'url',source:platform==='local'?'':selected?.source||''}}
   function syncPlatform(){const isLocal=$('songPlatform').value==='local';$('localSource').classList.toggle('hidden',!isLocal);$('onlineSource').classList.toggle('hidden',isLocal)}
   function invalidate(){searchRevision++;selected=null;$('searchResults').replaceChildren();clearPreview()}
   syncPlatform();
-  async function sourceUrl(info){if(!info.local)return {url:info.url,object:''};const r=await fetch(info.url,{credentials:'same-origin',headers:{},cache:'no-store',signal:AbortSignal.timeout(30000)});if(!r.ok)throw Error((await r.json()).error||'音频加载失败');const object=URL.createObjectURL(await r.blob());return {url:object,object}}
+  function transferMessage(e){
+    if(e.name==='TimeoutError'||e.name==='AbortError')return '音频传输超时，请检查网络后重试';
+    if(e instanceof TypeError)return '无法连接服务器，请检查网络后重试';
+    return e.message;
+  }
+  async function transfer(url,options={}){
+    const r=await fetch(url,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(180000),...options});
+    if(!r.ok){
+      const data=await r.json().catch(()=>null);
+      throw Error(data?.error||('音频传输失败（'+r.status+'），请重试'));
+    }
+    return r;
+  }
+  function localUrl(blob){
+    const object=URL.createObjectURL(blob);
+    return {url:object,object};
+  }
+  async function sourceUrl(info){
+    if(!info.local)return {url:info.url,object:''};
+    try{return localUrl(await (await transfer(info.url)).blob())}
+    catch(e){throw Error(transferMessage(e))}
+  }
+  async function upload(file){
+    const r=await transfer('/api/admin/music/upload?name='+encodeURIComponent(file.name),{
+      method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file
+    });
+    const data=await r.json();
+    if(!data.source)throw Error('服务器未返回音频文件，请重试');
+    return data.source;
+  }
   async function mediaReady(audio,url){audio.src=url;audio.loop=false;audio.preload='auto';await new Promise((resolve,reject)=>{let timer;const done=e=>{clearTimeout(timer);audio.removeEventListener('loadedmetadata',ok);audio.removeEventListener('error',bad);e?reject(e):resolve()};const ok=()=>done();const bad=()=>done(Error('音频无法解码或链接不可用'));audio.addEventListener('loadedmetadata',ok,{once:true});audio.addEventListener('error',bad,{once:true});timer=setTimeout(()=>done(Error('音频加载超时，请检查资源')),20000);audio.load()});if(!Number.isFinite(audio.duration)||audio.duration<1||audio.duration>1800)throw Error('需要1秒至30分钟的有限时长音频，不支持直播流')}
   async function resolveSource(song){return api('/api/admin/music/resolve','POST',{kind:song.kind,source:song.source})}
   async function loadLibrary(){const songs=await api('/api/admin/songs');$('songList').replaceChildren();for(const song of songs){const row=el('div','','question-editor');row.append(el('strong',song.title+' — '+song.artist),el('p',platforms[song.platform]+' · '+Math.round(song.durationMs/1000)+' 秒'));row.append(btn('试听此曲',async()=>{if(playback||starting)throw Error('正在进行游戏，不能试听');clearPreview();const rev=previewRevision;const info=await sourceUrl(await resolveSource(song));if(rev!==previewRevision){if(info.object)URL.revokeObjectURL(info.object);return}previewObject=info.object;await mediaReady(preview,info.url);if(rev!==previewRevision)return;tell('资源已加载，请点击试听播放器播放。');}),btn('删除曲目',async()=>{if(confirm('从曲库移除？已创建活动的曲目快照不会修改。')){await api('/api/admin/songs/'+song.id,'DELETE');await loadLibrary()}},'danger'));$('songList').append(row)}$('musicCount').textContent=`曲库已录入 ${songs.length} 首（至少3首）`;}
   for(const id of ['songTitle','songArtist'])$(id).addEventListener('input',invalidate);
-  $('songPlatform').onchange=()=>{invalidate();localSource='';$('songFile').value='';syncPlatform();tell('请选择或搜索歌曲')};
+  $('songPlatform').onchange=()=>{invalidate();localFile=null;uploadedSource='';$('songFile').value='';syncPlatform();tell('请选择或搜索歌曲')};
   $('searchSong').onclick=async()=>{try{if(playback||starting)throw Error('正在游戏，不能搜索歌曲');invalidate();const rev=searchRevision,song=read();if(song.platform==='local'||!song.title)throw Error('请输入歌曲名，演唱者可用于缩小搜索范围');tell('正在搜索…');const data=await api('/api/admin/music/search','POST',{platform:song.platform,title:song.title,artist:song.artist});if(rev!==searchRevision)return;for(const track of data.results){const row=el('div','','question-editor');row.append(el('strong',track.title+' — '+track.artist),el('p',track.available?'已配置授权音频，仍需试听确认':'无可播放的授权音频','muted'));const choose=btn('选择此曲',async()=>{clearPreview();selected=track;$('songTitle').value=track.title;$('songArtist').value=track.artist;for(const b of $('searchResults').querySelectorAll('button'))b.classList.remove('selected');choose.classList.add('selected');tell('已选择 '+track.title+'，请加载试听并确认。')});choose.disabled=!track.available;row.append(choose);$('searchResults').append(row)}tell(data.message||`找到 ${data.results.length} 首歌曲，请选择可播放的结果。`,!data.results.length||!data.results.some(x=>x.available));if(data.results.length&&!data.results.some(x=>x.available))tell('找到歌曲，但没有可播放的授权资源，请检查终端配置或改用本地文件。',true)}catch(e){tell(e.message,true)}};
-  $('songFile').onchange=async()=>{try{if(playback||starting)throw Error('正在游戏，不能导入音频');const f=$('songFile').files[0];localSource='';invalidate();const rev=searchRevision;if(!f||$('songPlatform').value!=='local')return;if(f.size>32*1024*1024)throw Error('文件超过32 MiB');const r=await fetch('/api/admin/music/upload?name='+encodeURIComponent(f.name),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/octet-stream'},body:f});const data=await r.json();if(!r.ok)throw Error(data.error);if(rev!==searchRevision||$('songPlatform').value!=='local')return;localSource=data.source;tell('文件已导入，请加载试听并确认。')}catch(e){tell(e.message,true)}};
-  $('previewSong').onclick=async()=>{try{if(playback||starting)throw Error('正在游戏，不能试听');clearPreview();const rev=previewRevision,song=read();if(!song.title||!song.artist||!song.source)throw Error(song.platform==='local'?'请填写歌曲名、演唱者并导入本地文件':'请先搜索并选择可播放的歌曲');const info=await sourceUrl(await resolveSource(song));if(rev!==previewRevision){if(info.object)URL.revokeObjectURL(info.object);return}previewObject=info.object;await mediaReady(preview,info.url);if(rev!==previewRevision)return;confirmed={song,durationMs:Math.ceil(preview.duration*1000),played:false};tell('资源连接成功，请点击播放器试听，核对歌曲和完整时长。')}catch(e){tell(e.message,true)}};
-  preview.addEventListener('playing',()=>{if(confirmed){confirmed.played=true;$('saveSong').disabled=!$('confirmed').checked}});
-  preview.addEventListener('error',()=>{confirmed=null;$('saveSong').disabled=true;tell('试听失败：请检查资源链接、格式或授权',true)});
-  $('confirmed').onchange=()=>{$('saveSong').disabled=!(confirmed?.played&&$('confirmed').checked)};
-  $('saveSong').onclick=async()=>{try{if(!confirmed?.played||!$('confirmed').checked||JSON.stringify(read())!==JSON.stringify(confirmed.song))throw Error('请重新试听并确认当前资源');await api('/api/admin/songs','POST',{...confirmed.song,durationMs:confirmed.durationMs,confirmed:true});invalidate();localSource='';form.reset();syncPlatform();tell('歌曲已录入曲库');await loadLibrary()}catch(e){tell(e.message,true)}};
+  $('songFile').onchange=()=>{
+    invalidate();localFile=null;uploadedSource='';
+    const f=$('songFile').files[0];
+    if(!f||$('songPlatform').value!=='local')return tell('请选择本地文件');
+    if(!/\.(mp3|wav|m4a|aac|ogg|flac|webm)$/i.test(f.name)||!f.size||f.size>32*1024*1024)
+      return tell('请选择支持的非空音频文件，最大 32 MiB',true);
+    localFile=f;
+    tell('已选择 '+f.name+'，可直接试听，点击「录入歌曲」后上传。');
+  };
+  $('previewSong').onclick=async()=>{
+    if(playback||starting)return tell('正在游戏，不能试听',true);
+    clearPreview();
+    const rev=previewRevision,song=read(),file=song.kind==='local'?localFile:null;
+    try{
+      if(!song.title||!song.artist||!(file||song.source))
+        throw Error(song.kind==='local'?'请填写歌曲名、演唱者并选择本地文件':'请先搜索并选择可播放的歌曲');
+      // Preview the original file, even offline. Only saved songs need a server resource.
+      const info=file?localUrl(file):await sourceUrl(await resolveSource(song));
+      if(rev!==previewRevision){if(info.object)URL.revokeObjectURL(info.object);return}
+      previewObject=info.object;
+      await mediaReady(preview,info.url);
+      if(rev!==previewRevision)return;
+      confirmed={song,file,durationMs:Math.ceil(preview.duration*1000),played:false};
+      tell('已加载，请点击播放器试听，核对歌曲和完整时长。');
+    }catch(e){if(rev===previewRevision)tell(transferMessage(e),true)}
+  };
+  function syncSave(){
+    $('saveSong').disabled=saving||!confirmed?.played||!$('confirmed').checked;
+  }
+  preview.addEventListener('playing',()=>{if(confirmed){confirmed.played=true;syncSave()}});
+  preview.addEventListener('error',()=>{confirmed=null;syncSave();tell('试听失败，请检查音频格式或资源链接',true)});
+  $('confirmed').onchange=syncSave;
+  $('saveSong').onclick=async()=>{
+    if(saving)return;
+    const item=confirmed,rev=previewRevision;
+    if(!item?.played||!$('confirmed').checked||JSON.stringify(read())!==JSON.stringify(item.song))
+      return tell('请重新试听并确认当前资源',true);
+    saving=true;syncSave();
+    try{
+      const song={...item.song};
+      if(item.file){
+        if(!uploadedSource){
+          tell('正在上传 '+item.file.name+'，请稍候…');
+          const source=await upload(item.file);
+          if(rev!==previewRevision||confirmed!==item)return;
+          uploadedSource=source;
+        }
+        song.source=uploadedSource;
+      }
+      await api('/api/admin/songs','POST',{...song,durationMs:item.durationMs,confirmed:true});
+      if(rev===previewRevision){
+        invalidate();localFile=null;uploadedSource='';form.reset();syncPlatform();tell('歌曲已录入曲库');
+      }
+      await loadLibrary();
+    }catch(e){if(rev===previewRevision)tell(transferMessage(e),true)}
+    finally{saving=false;syncSave()}
+  };
   $('createMusic').onclick=async()=>{
     try{await startGame({mode:'music',capacity:+$('musicCapacity').value})}
     catch(e){tell(e.message,true);$('musicNotice').scrollIntoView({block:'center'})}

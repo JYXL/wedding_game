@@ -101,7 +101,6 @@ div.emoji{font-size:clamp(40px,10vw,115px);text-align:center;white-space:pre-wra
 .screen #qrBox{position:fixed;top:18px;right:18px;z-index:3;width:var(--qr);border-radius:18px;padding:7px 7px 12px;background:white;box-shadow:0 8px 24px #804b9419}
 .screen #qrScreen{width:100%;height:auto;display:block;padding:0}
 .screen #qrHint{font-weight:700;font-size:clamp(13px,1.2vw,21px);color:var(--purple)}
-.screen #joinLink{overflow-wrap:anywhere;font-size:15px}
 .screen #roundView{display:grid;align-content:center;min-height:50vh;background:#ffffffde;box-shadow:0 12px 56px #8851a715}
 .screen .stats{font-size:clamp(16px,1.5vw,28px)}
 .screen #roundView h2{font-size:clamp(25px,2.8vw,52px)}

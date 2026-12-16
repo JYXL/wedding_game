@@ -1,3 +1,4 @@
+import {configureTimeouts,isAudioUpload} from './http-timeouts.js';
 import http from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
@@ -78,7 +79,8 @@ export function createGateway({port, adminToken, instance, adminPublic = false, 
     // Direct LAN screens need no login. Mark proxied screen resources for
     // authentication by the backend, which owns the session store.
     if(adminKind==='screen')headers['x-wg-require-admin']='1';
-    const upstream=http.request({hostname:'127.0.0.1',port,path:raw,method:req.method,headers,agent,timeout:15000},r=>{
+    const audioTransfer=isAudioUpload(req.method,path)||path==='/api/admin/music/file'||path==='/audio/money-bgm.mp3';
+    const upstream=http.request({hostname:'127.0.0.1',port,path:raw,method:req.method,headers,agent,timeout:audioTransfer?60000:15000},r=>{
       const out={...r.headers};for(const k of ['connection','keep-alive','transfer-encoding','upgrade','proxy-authenticate','trailer'])delete out[k];
       if(instance&&path==='/health'){out['x-wg-instance']=instance;out['cache-control']='no-store';}
       res.writeHead(r.statusCode,out);r.pipe(res);
@@ -87,6 +89,6 @@ export function createGateway({port, adminToken, instance, adminPublic = false, 
     upstream.on('error',()=>{if(!res.headersSent)reject(503,'Local game server not ready');else res.destroy()});
     req.on('aborted',()=>upstream.destroy());res.on('close',()=>{if(!res.writableEnded)upstream.destroy()});req.pipe(upstream);
   });
-  server.requestTimeout=15000;server.headersTimeout=10000;server.keepAliveTimeout=5000;
+  configureTimeouts(server);
   server.on('close',()=>agent.destroy());return server;
 }

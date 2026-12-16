@@ -19,6 +19,7 @@ with tempfile.TemporaryDirectory() as d:
     a.get_by_text('打开现场大屏').click()
    s=popup.value
    s.locator('#qrScreen').wait_for()
+   assert '/play?id=' not in s.locator('body').inner_text()
    qr=s.locator('#qrScreen').get_attribute('src')
    s.locator('#title').click()
    players=[]

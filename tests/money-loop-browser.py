@@ -1,4 +1,5 @@
 """Optional offline Chromium Web Audio boundary check; no network or audible playback."""
+import base64
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -26,6 +27,39 @@ with sync_playwright() as pw:
           } finally { URL.revokeObjectURL(url); }
         }''', module)
         print('PASS: Chromium OfflineAudioContext loop excludes first five seconds:', result)
+        # The bundled MP3 has about three seconds of encoded silence after the music.
+        music = base64.b64encode((root/'web/audio/wedding-bgm.mp3').read_bytes()).decode()
+        levels = page.evaluate('''async ([code,mp3]) => {
+          const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+          try {
+            const {createSound}=await import(url);
+            const context=new OfflineAudioContext(1,44100*75,44100);
+            const bytes=Uint8Array.from(atob(mp3),c=>c.charCodeAt(0));
+            const original=window.AudioContext,fetch=window.fetch;
+            try {
+              // Drive the real sound player with a deterministic render clock.
+              window.AudioContext=class {
+                state='running';destination=context.destination;
+                createGain(){return context.createGain()}
+                createBufferSource(){return context.createBufferSource()}
+                decodeAudioData(data){return context.decodeAudioData(data)}
+              };
+              window.fetch=async()=>new Response(bytes);
+              const sound=createSound(['bgm']);
+              sound.setBackgroundStart(5);
+              if(!await sound.unlock())throw Error('music unavailable');
+              sound.background();
+              const data=(await context.startRendering()).getChannelData(0);
+              const levels=[0,30,31,59,60,61,72].map(t=>{
+                const part=data.subarray(44100*t,44100*(t+.5));
+                return Math.sqrt(part.reduce((sum,v)=>sum+v*v,0)/part.length);
+              });
+              if(levels.some(level=>level<.001))throw Error('Silent loop: '+JSON.stringify(levels));
+              return levels;
+            } finally {window.AudioContext=original;window.fetch=fetch}
+          } finally {URL.revokeObjectURL(url)}
+        }''', [module,music])
+        print('PASS: bundled MP3 audible across two loops:', [round(v,3) for v in levels])
         admin_module = (root / 'web/money-bgm-admin.js').read_text(encoding='utf-8')
         preview = page.evaluate('''async (code) => {
           const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));

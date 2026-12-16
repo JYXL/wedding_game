@@ -1,3 +1,4 @@
+import {configureTimeouts} from './http-timeouts.js';
 import http from 'node:http';
 import { MoneyBgm, MAX_BGM } from './money-bgm.js';
 import { mkdirSync, readFileSync, createReadStream, statSync, existsSync } from 'node:fs';
@@ -164,7 +165,7 @@ const server=http.createServer(async(req,res)=>{
     fail(404,'Not found');
   }catch(e){if(!e.status)console.error('request failed:',e.name,e.code||'');if(!res.headersSent)json(res,e.status||500,{error:e.status?e.message:'服务端错误'});else res.end()}
 });
-server.requestTimeout=15000;server.headersTimeout=10000;server.keepAliveTimeout=5000;
+configureTimeouts(server);
 server.listen(Number(env.PORT||3000),env.HOST||'127.0.0.1',()=>console.log(`Wedding Games running on ${env.HOST||'127.0.0.1'}:${env.PORT||3000} (demo=${demo})`));
 const moneyTimer=setInterval(()=>{try{store.settleDueMoney()}catch(e){console.error('money settlement:',e.message)}},250);moneyTimer.unref();
 function stop(){clearInterval(moneyTimer);server.close(()=>{store.close();process.exit(0)});setTimeout(()=>process.exit(1),5000).unref()}

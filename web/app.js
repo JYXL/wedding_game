@@ -245,7 +245,6 @@ async function screen(){
   const h=await api('/health');
   if(h.local){
     $('qrHint').textContent=h.public?'扫码入场':'连现场 Wi-Fi 扫码';
-    $('joinLink').textContent=h.lanOrigin+'/play?id='+aid;
   }
   let qrReady=false,lastQr=0,loginRequired=false;
   loop(async()=>{

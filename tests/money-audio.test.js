@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {moneyCue,createMoneyClock,installMoneyPresentation,createSound} from '../web/money-audio.js';
+import {audibleEnd,moneyCue,createMoneyClock,installMoneyPresentation,createSound} from '../web/money-audio.js';
 import {Store} from '../server/store.js';
 test('READY / 3 / 2 / 1 countdown boundaries and 4-second server preparation',()=>{
   const start=4000;assert.deepEqual([0,999,1000,2000,3000,3999,4000].map(t=>moneyCue(start,t)),['READY','READY','3','2','1','1','']);
@@ -37,6 +37,9 @@ test('admin preview restarts at selected 5s on every ended event',async()=>{
  const audio={loop:true,duration:37,currentTime:0,addEventListener(k,fn){events[k]=fn},play(){positions.push(this.currentTime);return Promise.resolve()}};
  const preview=installPreviewLoop(audio,()=>start);assert.equal(audio.loop,false);
  preview.seek();assert.equal(audio.currentTime,5);
+ preview.setEnd(34);audio.currentTime=34.05;events.timeupdate();assert.equal(audio.currentTime,5);
+ audio.paused=true;audio.currentTime=35;events.timeupdate();assert.equal(audio.currentTime,35);
+ audio.paused=false;preview.setEnd(Infinity);
  for(let i=0;i<3;i++){audio.currentTime=37;events.ended();assert.equal(audio.currentTime,5)}
  assert.deepEqual(positions,[5,5,5]);audio.currentTime=0;events.seeking();assert.equal(audio.currentTime,5);
  start=12.5;audio.currentTime=37;events.ended();assert.equal(audio.currentTime,12.5);
@@ -48,4 +51,23 @@ test('each screen playback begins at selected segment start even after polling d
  const s={mode:'money',phase:'ACTIVE',now:4800,round:{id:'r1',start:4000,deadline:49000},moneyAudio:{enabled:true,startSeconds:5}};
  p.update(s);await Promise.resolve();assert.equal(calls.at(-1),0);
  p.update({...s,now:54800,round:{id:'r2',start:54000,deadline:99000}});assert.equal(calls.at(-1),0);p.destroy();
+});
+
+test('loop end skips only sustained trailing silence on all channels',()=>{
+  const channels=[new Float32Array(35000),new Float32Array(35000)];
+  const buffer={duration:35,sampleRate:1000,length:35000,numberOfChannels:2,getChannelData:i=>channels[i]};
+  assert.equal(audibleEnd(buffer),35);
+  channels[0][29000]=.75;
+  channels[1][31999]=-.1;
+  channels[0][34000]=.0001;
+  assert.equal(audibleEnd(buffer),32);
+  channels[1][34900]=.8;
+  assert.equal(audibleEnd(buffer),35);
+});
+
+test('35 second track loops back to 5 seconds at each 30 second boundary',async()=>{
+  const {backgroundLoop}=await import('../web/money-audio.js');
+  for(const t of [0,30,60,90])assert.equal(backgroundLoop(35,5,t).offset,5);
+  assert.equal(backgroundLoop(35,5,59.75).offset,34.75);
+  assert.equal(backgroundLoop(35,5,60.25).offset,5.25);
 });
