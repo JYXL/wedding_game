@@ -173,3 +173,59 @@ div.emoji{font-size:clamp(40px,10vw,115px);text-align:center;white-space:pre-wra
   .lottery-card,#roundView[data-lottery] .big{animation:lottery-in .38s ease-out}
   @keyframes lottery-in{from{opacity:0;transform:translateY(12px)}}
 }
+
+/* Wedding invitation. Container units keep the editor preview proportional. */
+#welcomeForm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px 30px;align-items:center}
+.welcome-submit{grid-column:1/-1}
+.welcome-fields .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.welcome-fields input{min-width:0;max-width:100%}
+#welcomeMessage{color:var(--purple)}
+#welcomeMessage.error{color:var(--rose)}
+#welcomePreview{position:relative;aspect-ratio:16/9;border-radius:16px;margin:0 0 10px}
+.qr-placeholder{position:absolute;right:2%;top:4%;width:12%;aspect-ratio:1;display:grid;place-items:center;background:white;color:var(--purple);font-size:2.6cqmin;border-radius:1.4cqmin}
+#joinWelcome{white-space:pre-line;color:var(--purple);overflow-wrap:anywhere;line-height:1.75}
+.screen #full{position:fixed;z-index:4}
+.screen.welcoming #roundView,.screen #screenHeading:not(.invitation) .portrait{display:none}
+.screen.welcoming #notice:not(:empty){position:fixed;left:10%;bottom:1vh;width:80%;z-index:2;background:#fff;border-radius:12px}
+.screen #screenHeading.invitation{position:fixed;inset:0;margin:0;padding:0;min-height:0}
+.invitation{
+  container-type:size;isolation:isolate;overflow:hidden;display:grid;place-items:center;
+  text-align:center;color:#573753;--accent:#a34760;--foil:#ac7440;
+  background:radial-gradient(ellipse at 10% 2%,#e5d6fa,transparent 56%),
+    radial-gradient(ellipse at 92% 94%,#f9cedd,transparent 54%),linear-gradient(135deg,#fff8fb,#fffcf6)
+}
+.invitation:before,.invitation:after{
+  content:"";position:absolute;z-index:-1;width:54cqmin;aspect-ratio:1;border-radius:50%;
+  border:1px solid #c0915e80;box-shadow:0 0 0 2cqmin #fff3,0 0 0 calc(2cqmin + 1px) #d6949a60
+}
+.invitation:before{left:-20cqmin;top:-26cqmin}
+.invitation:after{right:-20cqmin;bottom:-26cqmin}
+.invitation .portrait{position:absolute;width:100%;height:100%;inset:0;object-fit:cover;object-position:50% 34%;z-index:-2}
+.invitation.with-photo{color:white;--accent:#ffe5e5;--foil:#f7d5a8}
+.invitation.with-photo:before{display:none}
+.invitation.with-photo:after{
+  inset:0;width:100%;height:100%;aspect-ratio:auto;border:none;border-radius:0;box-shadow:none;
+  background:linear-gradient(180deg,#1b0c2005 12%,#19082535 40%,#200e27a6 76%,#1e0e23cf)
+}
+.invitation .vows{width:88%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:2cqmin}
+.invitation.with-photo .vows{align-self:end;padding-bottom:8cqmin;text-shadow:0 .25cqmin 1.3cqmin #2a1827c9}
+.invitation .vows .calligraphy{font:italic 5.2cqmin/1.1 Georgia,serif;letter-spacing:.03em;color:var(--accent);display:flex;align-items:center;gap:2.4cqmin}
+.invitation .vows .calligraphy:before,.invitation .vows .calligraphy:after{content:"";margin:0;width:10cqmin;height:1px;background:var(--foil)}
+.invitation .vows .couple{
+  display:flex;align-items:center;justify-content:center;gap:3cqmin;max-width:100%;margin:0;
+  letter-spacing:.06em;font:600 min(8.2cqw,11cqmin)/1.3 'Songti SC','STSong','Noto Serif CJK SC',serif
+}
+.invitation .couple span{min-width:0;overflow-wrap:anywhere}
+.invitation .couple i{font:italic .82em Georgia,serif;color:var(--foil)}
+.invitation[data-length=medium] .vows .couple{font-size:min(5cqw,7cqmin)}
+.invitation[data-length=long] .vows .couple{font-size:min(3.6cqw,5.4cqmin)}
+.invitation .vows .day{font:normal 3.4cqmin/1.4 Georgia,serif;letter-spacing:.19em;white-space:pre}
+.invitation .day:empty{display:none}
+.invitation .salute{font-size:min(3.7cqmin,3.4cqw);line-height:1.55;letter-spacing:.09em;max-width:100%;overflow-wrap:anywhere}
+.invitation .salute:before{content:"♥";display:block;font-size:3cqmin;color:var(--accent)}
+.invitation.long-message .salute{font-size:min(2.8cqmin,2.5cqw)}
+@media(max-width:880px){
+  #welcomeForm{grid-template-columns:minmax(0,1fr)}
+  .entrance .row:not(#links){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+  .entrance .button{text-align:center}
+}

@@ -1,6 +1,6 @@
 // Voice and cash assets are bundled; BGM can be a host-configured local clip.
-export const MONEY_CUES = ['READY','3','2','1'];
-const files={READY:'ready','3':'three','2':'two','1':'one',cash:'cash',bgm:'money-bgm'};
+export const MONEY_CUES = ['READY','3','2','1','GO'];
+const files={GO:'go',READY:'ready','3':'three','2':'two','1':'one',cash:'cash',bgm:'money-bgm'};
 export function moneyCue(start,now){const left=start-now;return left<=0?'':left>3000?'READY':String(Math.ceil(left/1000))}
 export function createMoneyClock(clock=()=>performance.now()){
   let snapshot=null,anchor=0,base=0;
@@ -44,7 +44,7 @@ export function createSound(keys,volume=1){
       if(!ctx)ctx=new C();
       const g=generation;
       loading=Promise.all(keys.filter(k=>!buffers[k]).map(async k=>{
-        const url='/audio/'+files[k]+'.mp3'+(k==='bgm'?'?v='+encodeURIComponent(version):'');
+        const url='/audio/'+files[k]+(k==='GO'?'.wav':'.mp3')+(k==='bgm'?'?v='+encodeURIComponent(version):'');
         const r=await fetch(url);
         if(!r.ok)throw Error('audio asset unavailable');
         const decoded=await ctx.decodeAudioData(await r.arrayBuffer());
@@ -94,14 +94,29 @@ export function createSound(keys,volume=1){
 }
 // The server owns phase transitions. The local clock only interpolates visual/audio timing.
 export function installMoneyPresentation({screen=false,hint=null,clock=createMoneyClock(),sound=screen?createSound([...MONEY_CUES,'bgm']):null,documentRef=globalThis.document,autoTick=true}={}){
-  let enabled=true,unlocked=false,attempt=0,played='',lastRound='',lastPhase='',isMoney=false,autoAttempted=false;
+  let enabled=true,unlocked=false,attempt=0,played='',lastRound='',lastPhase='',goRound='',isMoney=false,autoAttempted=false;
   function label(){hint?.classList.toggle('hidden',!isMoney||!enabled||unlocked)}
   async function tryUnlock(){const n=++attempt;try{const ok=await sound.unlock();if(n!==attempt||!enabled||!isMoney)return;unlocked=!!ok;label();if(unlocked)tick()}catch{if(n===attempt){unlocked=false;label()}}}
   function tick(){const t=clock.read();if(!t){sound?.stop();return}const node=documentRef?.querySelector('[data-money-countdown]');if(node&&t.phase==='COUNTDOWN')node.textContent=t.cue||'GO!';const timer=documentRef?.querySelector('[data-money-clock]');if(timer&&t.phase==='ACTIVE')timer.textContent=Math.ceil(t.remaining/1000)+' 秒';
     if(!screen||!enabled||!unlocked||documentRef?.hidden)return;
-    if(t.id!==lastRound||t.phase!==lastPhase){sound.stop();lastRound=t.id;lastPhase=t.phase;played=''}
-    if(t.phase==='COUNTDOWN'&&t.cue&&played!==t.cue){sound.stop();if(sound.play(t.cue))played=t.cue}
-    else if(t.phase==='ACTIVE'&&t.remaining>0)sound.background(0);else if(t.phase!=='COUNTDOWN'||!t.cue)sound.stop();
+    const same=t.id===lastRound,fromCountdown=same&&lastPhase==='COUNTDOWN';
+    const active=t.phase==='ACTIVE'&&t.remaining>0;
+    if(!same||t.phase!==lastPhase){
+      // The local clock can hit zero before the ACTIVE poll. Let GO finish.
+      if(!(fromCountdown&&active&&goRound===t.id))sound.stop();
+      lastRound=t.id;lastPhase=t.phase;played='';
+    }
+    if(t.phase==='COUNTDOWN'&&t.cue){
+      if(played!==t.cue){sound.stop();if(sound.play(t.cue))played=t.cue}
+      return;
+    }
+    if(t.phase!=='COUNTDOWN'&&!active){sound.stop();return}
+    // Don't replay the cue on a mid-round refresh or after a suspended tab.
+    if(goRound!==t.id&&t.now>=t.start&&t.now-t.start<1200&&(fromCountdown||t.phase==='COUNTDOWN')){
+      sound.stop();
+      if(sound.play('GO'))goRound=t.id;
+    }
+    if(active)sound.background(0);
   }
   function gesture(){if(screen&&isMoney&&enabled&&!unlocked)void tryUnlock()}
   function update(s){clock.update(s);isMoney=s.mode==='money';if(screen&&isMoney){const next=s.moneyAudio?.enabled!==false;if(enabled!==next){enabled=next;++attempt;if(!enabled){sound.stop();played='';autoAttempted=false;}}if(s.moneyAudio?.revision)sound.setBackgroundVersion?.(s.moneyAudio.revision);sound.setBackgroundStart?.(s.moneyAudio?.startSeconds??0);sound.setBackgroundEnd?.(s.moneyAudio?.endSeconds??null);if(enabled&&!unlocked&&!autoAttempted){autoAttempted=true;void tryUnlock()}}else if(screen){++attempt;autoAttempted=false;sound.stop();lastRound='';lastPhase='';played=''}label();tick()}

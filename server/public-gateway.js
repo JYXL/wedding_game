@@ -1,4 +1,4 @@
-import {configureTimeouts,isAudioUpload} from './http-timeouts.js';
+import {configureTimeouts,isMediaUpload} from './http-timeouts.js';
 import http from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
@@ -6,7 +6,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 // classified and require a strong bearer token. HTTPS is enforced by default;
 // an explicit HTTP deployment can disable that check, but bearer tokens then
 // travel in cleartext and must only be used on trusted networks.
-const assets = new Set(['/play','/health','/style.css','/app.js','/lottery.js','/money.js','/money-audio.js','/music-admin.js','/money-bgm-admin.js','/audio/cash.mp3']);
+const assets = new Set(['/play','/health','/style.css','/app.js','/welcome.js','/lottery.js','/money.js','/money-audio.js','/music-admin.js','/money-bgm-admin.js','/audio/cash.mp3']);
 const activity = id => `/api/activity/${id}`;
 const activityId = '[a-f0-9]{16}';
 
@@ -20,7 +20,7 @@ export function adminRoute(method, path) {
   if (method === 'GET' && path === '/admin') return 'ui';
   if (path === '/api/admin/session' && ['GET','POST','DELETE'].includes(method)) return 'api';
   if (path.startsWith('/api/admin/')) return 'api';
-  if (method === 'GET' && (path === '/screen' ||
+  if (method === 'GET' && (path === '/screen' || path === '/audio/go.wav' ||
       /^\/audio\/(?:ready|three|two|one|money-bgm)\.mp3$/.test(path) ||
       new RegExp(`^${activity(activityId)}/qr-public$`).test(path))) return 'screen';
   if (method === 'GET' && new RegExp(`^${activity(activityId)}/(?:music|qr|winners)$`).test(path)) return 'api';
@@ -79,8 +79,8 @@ export function createGateway({port, adminToken, instance, adminPublic = false, 
     // Direct LAN screens need no login. Mark proxied screen resources for
     // authentication by the backend, which owns the session store.
     if(adminKind==='screen')headers['x-wg-require-admin']='1';
-    const audioTransfer=isAudioUpload(req.method,path)||path==='/api/admin/music/file'||path==='/audio/money-bgm.mp3';
-    const upstream=http.request({hostname:'127.0.0.1',port,path:raw,method:req.method,headers,agent,timeout:audioTransfer?60000:15000},r=>{
+    const mediaTransfer=isMediaUpload(req.method,path)||path==='/api/admin/welcome-photo'||path==='/api/admin/music/file'||path==='/audio/money-bgm.mp3';
+    const upstream=http.request({hostname:'127.0.0.1',port,path:raw,method:req.method,headers,agent,timeout:mediaTransfer?60000:15000},r=>{
       const out={...r.headers};for(const k of ['connection','keep-alive','transfer-encoding','upgrade','proxy-authenticate','trailer'])delete out[k];
       if(instance&&path==='/health'){out['x-wg-instance']=instance;out['cache-control']='no-store';}
       res.writeHead(r.statusCode,out);r.pipe(res);

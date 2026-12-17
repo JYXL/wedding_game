@@ -1,5 +1,5 @@
 <view class="wrap {{state.mode==='money' && state.phase==='ACTIVE' ? 'money-active' : ''}}">
-  <view class="tag">YU &amp; LAO WEDDING GAMES</view>
+  <view class="tag">{{state.welcome.groom || state.welcome.bride ? (state.welcome.groom || '') + (state.welcome.groom && state.welcome.bride ? ' &amp; ' : '') + (state.welcome.bride || '') : 'YU &amp; LAO'}} WEDDING GAMES</view>
   <view class="title">{{state.name || '婚礼游戏'}}</view>
   <view wx:if="{{!joined}}" class="panel">
     <view class="center"><view class="muted">拼手速 · 拼脑力 · 赢好礼</view>
@@ -13,6 +13,8 @@
   <block wx:else>
     <view wx:if="{{state.mode==='welcome'}}" class="panel center">
       <view class="big">♡</view>
+      <view wx:if="{{state.welcome.date}}" class="tag">{{state.welcome.date}}</view>
+      <view wx:if="{{state.welcome.greeting}}">{{state.welcome.greeting}}</view>
       <view class="title">{{state.nickname}}，欢迎入场！</view>
       <view class="muted">请保持此页面打开，游戏开始时将自动切换。</view>
     </view>

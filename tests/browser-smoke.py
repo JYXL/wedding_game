@@ -22,6 +22,31 @@ with tempfile.TemporaryDirectory() as d:
    assert '/play?id=' not in s.locator('body').inner_text()
    qr=s.locator('#qrScreen').get_attribute('src')
    s.locator('#title').click()
+   a.click('#welcomeToggle')
+   a.fill('#groom','小宇')
+   a.fill('#bride','小雅')
+   a.fill('#weddingDate','2028-02-29')
+   a.fill('#greeting','很高兴见到你')
+   a.set_input_files('#weddingPhoto',{'name':'photo.png','mimeType':'image/png','buffer':s.screenshot()})
+   a.locator('#welcomePreview.with-photo').wait_for()
+   a.click('#welcomeSave')
+   s.locator('#screenHeading.with-photo').wait_for()
+   s.get_by_text('很高兴见到你').wait_for()
+   assert s.locator('#title').text_content()=='小宇&小雅'
+   assert s.locator('#stats').text_content().split('  ·  ')==['2028','02','29']
+   assert s.locator('#qrScreen').get_attribute('src')==qr
+   a.reload()
+   a.click('#welcomeToggle')
+   a.locator('#welcomePreview.with-photo').wait_for()
+   assert a.input_value('#groom')=='小宇'
+   a.click('#removePhoto')
+   for field in ['groom','bride','weddingDate','greeting']:
+    a.fill('#'+field,'')
+   a.click('#welcomeSave')
+   s.get_by_text('今天，和我们一起庆祝').wait_for()
+   assert not s.locator('#screenHeading .portrait').is_visible()
+   a.click('#welcomeClose')
+   print('PASS: wedding profile preview, photo, QR, reload and removal')
    players=[]
    for n in range(4):
     x=b.new_page(viewport={'width':390,'height':844});x.goto(base+'/play?id='+aid);x.locator('#nickname').fill('guest'+str(n));x.locator('#consent').check();x.locator('#joinBtn').click();x.locator('#game').wait_for();players.append(x)

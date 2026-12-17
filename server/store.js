@@ -151,6 +151,11 @@ export class Store {
       CREATE TABLE IF NOT EXISTS activities(id TEXT PRIMARY KEY,name TEXT NOT NULL, rules TEXT NOT NULL, current INTEGER NOT NULL DEFAULT -1, finished INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS rounds(id TEXT PRIMARY KEY, activity TEXT NOT NULL REFERENCES activities(id) ON DELETE CASCADE, pos INTEGER NOT NULL, prompt TEXT NOT NULL, emoji TEXT NOT NULL, options TEXT NOT NULL, answers TEXT NOT NULL, prize TEXT NOT NULL, image BLOB, image_type TEXT, status TEXT NOT NULL DEFAULT 'WAITING', start INTEGER, deadline INTEGER, winner TEXT, won_at INTEGER, claimed INTEGER NOT NULL DEFAULT 0, UNIQUE(activity,pos));
       CREATE TABLE IF NOT EXISTS people(id TEXT PRIMARY KEY, activity TEXT NOT NULL REFERENCES activities(id) ON DELETE CASCADE, identity TEXT NOT NULL, nickname TEXT NOT NULL, avatar BLOB, avatar_type TEXT, joined INTEGER NOT NULL, UNIQUE(activity,identity));
+      CREATE TABLE IF NOT EXISTS wedding_welcome(
+        wedding TEXT PRIMARY KEY REFERENCES activities(id) ON DELETE CASCADE,
+        groom TEXT NOT NULL, bride TEXT NOT NULL, date TEXT NOT NULL, greeting TEXT NOT NULL,
+        photoVersion TEXT, mime TEXT, photo BLOB
+      );
       CREATE TABLE IF NOT EXISTS qr_codes(activity TEXT PRIMARY KEY REFERENCES activities(id) ON DELETE CASCADE, mime TEXT NOT NULL, data BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS submissions(seq INTEGER PRIMARY KEY AUTOINCREMENT, round TEXT NOT NULL REFERENCES rounds(id) ON DELETE CASCADE, person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, request TEXT NOT NULL, answer TEXT NOT NULL, received INTEGER NOT NULL, result TEXT NOT NULL, UNIQUE(round,person,request));
@@ -213,6 +218,30 @@ export class Store {
       return {id:entry};
     });
   }
+  welcome(entry){
+    // Never read the photo blob when polling game state.
+    return this.get('SELECT groom,bride,date,greeting,photoVersion FROM wedding_welcome WHERE wedding=?',entry)
+      ??{groom:'',bride:'',date:'',greeting:'',photoVersion:null};
+  }
+  saveWelcome(body){
+    const entry=str(body.id,16,'婚礼编号');
+    if(this.rules(this.activity(entry)).mode!=='welcome')fail(409,'请使用婚礼入场编号');
+    const groom=str(body.groom,20,'新郎姓名',true),bride=str(body.bride,20,'新娘姓名',true);
+    const date=str(body.date,10,'婚礼日期',true),greeting=str(body.greeting,100,'欢迎语',true);
+    if(date&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||
+       new Date(date).toISOString().slice(0,10)!==date||date.startsWith('0000')))fail(400,'婚礼日期无效');
+    const photo=body.photo==null?null:imageData(body.photo,4*1024*1024);
+    if(body.photo!=null&&!photo)fail(400,'婚纱照无效');
+    return this.tx(()=>{
+      this.run(`INSERT INTO wedding_welcome(wedding,groom,bride,date,greeting) VALUES(?,?,?,?,?)
+        ON CONFLICT(wedding) DO UPDATE SET groom=excluded.groom,bride=excluded.bride,
+        date=excluded.date,greeting=excluded.greeting`,entry,groom,bride,date,greeting);
+      // Omitting the photo keeps it. An explicit null removes it.
+      if(body.photo!==undefined)this.run('UPDATE wedding_welcome SET photoVersion=?,mime=?,photo=? WHERE wedding=?',
+        photo?id():null,photo?.type??null,photo?.data??null,entry);
+      return this.welcome(entry);
+    });
+  }
   liveId(entry){
     return this.get('SELECT id FROM activities WHERE wedding=? AND finished=0 ORDER BY rowid DESC LIMIT 1',entry)?.id??entry;
   }
@@ -259,6 +288,7 @@ export class Store {
   liveState(entry,person,admin){
     const game=this.liveId(entry);
     const state=this.publicState(game,person,admin);
+    if(state.mode==='welcome'||game!==entry)state.welcome=this.welcome(entry);
     if(person&&(game!==entry||state.mode==='welcome'))state.history=this.guestPrizes(person.id,state.now);
     return state;
   }

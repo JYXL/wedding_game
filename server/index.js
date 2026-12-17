@@ -26,8 +26,8 @@ const moneyBgm=new MoneyBgm(dir,customMoneyBgm,resolve(root,'web','audio','weddi
 const store=new Store(resolve(dir,'games.sqlite'));
 const musicDir=musicRoot(resolve(env.MUSIC_DIR||resolve(dir,'music')));
 async function resolvedUrl(source,song){if(!parseRef(source))return onlineUrl(source);const track=await resolveCatalog(source);if(song&&(song.title!==track.title||song.artist!==track.artist))fail(409,'歌曲信息已变化，请重新搜索录入');return track.url}
-const assets={'/':'index.html','/admin':'admin.html','/screen':'screen.html','/play':'play.html','/app.js':'app.js','/lottery.js':'lottery.js','/style.css':'style.css','/music-admin.js':'music-admin.js','/money.js':'money.js','/money-audio.js':'money-audio.js','/money-bgm-admin.js':'money-bgm-admin.js','/audio/ready.mp3':'audio/ready.mp3','/audio/three.mp3':'audio/three.mp3','/audio/two.mp3':'audio/two.mp3','/audio/one.mp3':'audio/one.mp3','/audio/cash.mp3':'audio/cash.mp3','/audio/rush.mp3':'audio/rush.mp3'};
-const mime={mp3:'audio/mpeg',html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8'};
+const assets={'/':'index.html','/admin':'admin.html','/screen':'screen.html','/play':'play.html','/app.js':'app.js','/welcome.js':'welcome.js','/lottery.js':'lottery.js','/style.css':'style.css','/music-admin.js':'music-admin.js','/money.js':'money.js','/money-audio.js':'money-audio.js','/money-bgm-admin.js':'money-bgm-admin.js','/audio/ready.mp3':'audio/ready.mp3','/audio/three.mp3':'audio/three.mp3','/audio/two.mp3':'audio/two.mp3','/audio/one.mp3':'audio/one.mp3','/audio/go.wav':'audio/go.wav','/audio/cash.mp3':'audio/cash.mp3','/audio/rush.mp3':'audio/rush.mp3'};
+const mime={wav:'audio/wav',mp3:'audio/mpeg',html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8'};
 const token=req=>req.headers.authorization?.startsWith('Bearer ')?req.headers.authorization.slice(7):'';
 const isLoopback=req=>['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
 const ADMIN_SESSION_COOKIE='wg_admin_session';
@@ -143,6 +143,17 @@ const server=http.createServer(async(req,res)=>{
     if(m==='GET'&&p==='/api/admin/music/file'){requireAdmin(req);return audioFile(res,url.searchParams.get('name'))}
     const songDelete=/^\/api\/admin\/songs\/([a-f0-9]{24})$/.exec(p);if(m==='DELETE'&&songDelete){requireAdmin(req);return json(res,200,store.deleteSong(songDelete[1]))}
     if(m==='GET'&&p==='/api/admin/sample'){requireAdmin(req);return json(res,200,sampleQuestions)}
+    if(m==='POST'&&p==='/api/admin/welcome'){
+      requireAdmin(req);
+      return json(res,200,store.saveWelcome(await body(req,6*1024*1024)));
+    }
+    if(m==='GET'&&p==='/api/admin/welcome-photo'){
+      requireAdmin(req);
+      const photo=store.get('SELECT mime,photo FROM wedding_welcome WHERE wedding=? AND photoVersion=?',
+        str(url.searchParams.get('id'),16,'婚礼编号'),str(url.searchParams.get('v'),24,'照片版本'));
+      if(!photo?.photo)fail(404,'婚纱照不存在');
+      return binary(res,photo.mime,photo.photo,'private, no-store');
+    }
     if(m==='POST'&&p==='/api/admin/wedding'){
       requireAdmin(req);
       await body(req,1024);

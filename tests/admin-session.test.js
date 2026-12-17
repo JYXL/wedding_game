@@ -34,7 +34,7 @@ test('admin session login issues HttpOnly cookie, restores automatically, and lo
     const {id}=await created.json();
     const screen='/screen?id='+id;
     const qr='/api/activity/'+id+'/qr-public';
-    const resources=[screen,qr,...['ready','three','two','one','money-bgm'].map(name=>'/audio/'+name+'.mp3')];
+    const resources=[screen,qr,'/audio/go.wav',...['ready','three','two','one','money-bgm'].map(name=>'/audio/'+name+'.mp3')];
     for(const path of resources){
       assert.equal((await req(path)).status,403,path);
       assert.equal((await req(path,{cookie:'wg_admin_session=invalid'})).status,401,path);
@@ -43,8 +43,26 @@ test('admin session login issues HttpOnly cookie, restores automatically, and lo
       assert.equal(response.headers.get('cache-control'),'no-store');
       if(path===screen)assert.match(await response.text(),/data-page="screen"/);
       else if(path===qr)assert.match(response.headers.get('content-type'),/^image\/svg/);
-      else assert.equal(response.headers.get('content-type'),'audio/mpeg');
+      else assert.equal(response.headers.get('content-type'),path.endsWith('.wav')?'audio/wav':'audio/mpeg');
     }
+    const entry=await (await req('/api/admin/wedding',{method:'POST',cookie,data:{}})).json();
+    const data={id:entry.id,groom:'小宇',bride:'小雅',date:'2026-10-01',greeting:'欢迎大家',photo:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='};
+    assert.equal((await req('/api/admin/welcome',{method:'POST',data})).status,401);
+    const saved=await req('/api/admin/welcome',{method:'POST',cookie,data});
+    assert.equal(saved.status,200);
+    const profile=await saved.json();
+    const photoPath='/api/admin/welcome-photo?id='+entry.id+'&v='+profile.photoVersion;
+    assert.equal((await req(photoPath)).status,401);
+    const photo=await req(photoPath,{cookie});
+    assert.equal(photo.status,200);
+    assert.equal(photo.headers.get('content-type'),'image/png');
+    assert.match(photo.headers.get('cache-control'),/no-store/);
+    assert.equal(Buffer.from(await photo.arrayBuffer()).toString('base64'),data.photo.split(',')[1]);
+    const state=await (await req('/api/activity/'+entry.id+'/state')).json();
+    assert.deepEqual(state.welcome,profile);
+    assert.equal('photo' in state.welcome,false);
+    assert.equal((await req('/api/admin/welcome',{method:'POST',cookie,data:{...data,photo:null}})).status,200);
+    assert.equal((await req(photoPath,{cookie})).status,404);
     const logout=await req('/api/admin/session',{method:'DELETE',cookie});assert.equal(logout.status,200);
     assert.match(logout.headers.get('set-cookie')||'',/Max-Age=0/);
     assert.equal((await req(screen,{cookie})).status,401,'logout also revokes remote screen access');

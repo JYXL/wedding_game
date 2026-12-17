@@ -1,9 +1,13 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>婚礼互动 · 现场大屏</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head><body class="screen" data-page="screen"><main class="center">
   <aside id="qrBox" class="hidden"><img id="qrScreen" class="qr" alt="扫码入场"><div id="qrHint">微信扫码入场</div></aside>
-  <header class="brand">
-    <div class="tag">YU &amp; LAO WEDDING GAMES</div>
-    <h1 id="title">欢迎参加我们的婚礼</h1>
-    <div id="stats" class="stats"></div>
+  <header class="brand" id="screenHeading">
+    <img class="portrait" alt="" hidden>
+    <div class="vows">
+    <div class="tag calligraphy">YU &amp; LAO WEDDING GAMES</div>
+    <h1 id="title" class="couple">欢迎参加我们的婚礼</h1>
+    <div id="stats" class="stats day"></div>
+    <div class="salute" hidden></div>
+    </div>
   </header>
   <button id="full" class="secondary">全屏</button>
   <p id="moneyAudioHint" class="muted hidden" role="status">请点击大屏或全屏按钮开启声音</p>

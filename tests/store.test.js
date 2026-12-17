@@ -62,3 +62,28 @@ test('finish returns all four games to the same welcome screen without losing ad
     assert.equal(s.winners(weddingId).length,1);
   }
 });
+
+test('wedding welcome persists across games, retains omitted photos and clears with the wedding',()=>{
+  const s=new Store(':memory:');
+  try{
+    const {id}=s.wedding();
+    const fields={id,groom:'新郎',bride:'新娘',date:'2028-02-29',greeting:'欢迎光临'};
+    const first=s.saveWelcome({...fields,photo:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='});
+    assert.match(first.photoVersion,/^[a-f0-9]{24}$/);
+    assert.throws(()=>s.saveWelcome({...fields,date:'2027-02-29'}),/日期/);
+    assert.throws(()=>s.saveWelcome({...fields,groom:'张'.repeat(21)}),/姓名/);
+    assert.throws(()=>s.saveWelcome({...fields,photo:'data:image/png;base64,AAAA'}),/图片/);
+    const edited=s.saveWelcome({...fields,greeting:'谢谢大家'});
+    assert.equal(edited.photoVersion,first.photoVersion);
+    assert.equal(edited.greeting,'谢谢大家');
+    assert.deepEqual(s.liveState(id).welcome,edited);
+    const game=s.startGame({weddingId:id,previousId:id,mode:'money'});
+    assert.deepEqual(s.liveState(id).welcome,edited);
+    s.control(game.id,'finish');
+    assert.equal(s.liveState(id).mode,'welcome');
+    assert.deepEqual(s.liveState(id).welcome,edited);
+    const next=s.clearWedding(id);
+    assert.equal(s.welcome(next.id).groom,'');
+    assert.equal(s.get('SELECT count(*) n FROM wedding_welcome').n,0);
+  }finally{s.close()}
+});

@@ -71,3 +71,33 @@ test('35 second track loops back to 5 seconds at each 30 second boundary',async(
   assert.equal(backgroundLoop(35,5,59.75).offset,34.75);
   assert.equal(backgroundLoop(35,5,60.25).offset,5.25);
 });
+
+test('GO plays once at zero, survives the active poll and skips a late join',async()=>{
+  const calls=[];
+  const sound={async unlock(){return true},play(k){calls.push(k);return {}},stop(){calls.push('stop')},background(){calls.push('bgm')}};
+  const p=installMoneyPresentation({screen:true,sound,clock:createMoneyClock(()=>0),autoTick:false});
+  const update=(id,phase,now)=>p.update({mode:'money',phase,now,round:{id,start:4000,deadline:14000}});
+  update('a','COUNTDOWN',3900);
+  await Promise.resolve();
+  update('a','COUNTDOWN',4000);
+  p.tick();
+  update('a','ACTIVE',4150);
+  assert.deepEqual(calls.slice(-2),['GO','bgm']);
+  update('b','COUNTDOWN',3800);
+  update('b','ACTIVE',4100);
+  assert.deepEqual(calls.slice(-2),['GO','bgm']);
+  update('b','ACTIVE',4300);
+  update('c','ACTIVE',4600);
+  update('d','COUNTDOWN',3500);
+  update('d','ACTIVE',8500);
+  assert.equal(calls.filter(k=>k==='GO').length,2);
+  p.destroy();
+});
+
+test('GO is an offline PCM audio asset',()=>{
+  const wav=readFileSync(new URL('../web/audio/go.wav',import.meta.url));
+  assert.equal(wav.toString('ascii',0,4),'RIFF');
+  assert.equal(wav.toString('ascii',8,12),'WAVE');
+  assert.equal(wav.readUInt16LE(20),1);
+  assert.equal(wav.readUInt32LE(40),wav.length-44);
+});

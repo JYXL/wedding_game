@@ -1,3 +1,4 @@
+import {installWelcome,renderHeading} from './welcome.js';
 import {installLotterySound,installLottery,renderLottery,prizeLabel} from './lottery.js';
 import {installMoneyPresentation} from './money-audio.js';
 import {moneyPanel,installMoney} from './money.js';
@@ -12,13 +13,14 @@ let aid=new URLSearchParams(location.search).get('id')||'', auth='', state=null,
 const randomId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
 const path=(suffix='state')=>`/api/activity/${aid}/${suffix}`;
 // A screen opened by the host must poll public state, never the host's answers.
-async function api(url,method='GET',data,token=auth){const r=await fetch(url,{method,credentials:page==='admin'?'same-origin':'omit',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify(data):undefined,cache:'no-store',signal:AbortSignal.timeout(10000)});const v=await r.json();if(!r.ok)throw Object.assign(new Error(v.error||'请求失败'),{status:r.status});return v}
+async function api(url,method='GET',data,token=auth){const r=await fetch(url,{method,credentials:page==='admin'?'same-origin':'omit',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify(data):undefined,cache:'no-store',signal:AbortSignal.timeout(url==='/api/admin/welcome'?180000:10000)});const v=await r.json();if(!r.ok)throw Object.assign(new Error(v.error||'请求失败'),{status:r.status});return v}
 
 const phases={LOBBY:'等待入场',WAITING:'等待主持人开始',COUNTDOWN:'准备抢答',ACTIVE:'抢答进行中',LOCKED:'本轮已结束，等待公布',REVEALED:'本轮结果',FINISHED:'活动结束'};
-function renderCommon(s,admin=false){document.body.classList.toggle('money-active',s.mode==='money'&&s.phase==='ACTIVE');$('title').textContent=s.name;document.title=s.name+' · YU & LAO WEDDING GAMES';
+function renderCommon(s,admin=false){document.body.classList.toggle('money-active',s.mode==='money'&&s.phase==='ACTIVE');renderHeading(s);
   if(s.mode==='lottery')return renderLottery(s,admin,el);
   delete $('roundView').dataset.lottery;
   if(s.mode==='welcome'){
+    if(page==='screen')return;
     $('stats').textContent='一次扫码 · 全场参与';
     $('roundView').replaceChildren(el('div','♡','welcome-heart'),el('h2',s.nickname?s.nickname+'，欢迎入场！':'今天，和我们一起庆祝'),
       el('p',s.nickname?'请保持此页面打开，游戏开始时将自动切换。':'扫描右上角二维码，加入婚礼互动。','muted'));
@@ -39,7 +41,7 @@ function loop(fn,interval=700){let stopped=false;async function tick(){if(stoppe
 function csv(rows){const cell=v=>'"'+String(v??'').replace(/^[=+\-@\t\r]/,"'$&").replaceAll('"','""')+'"';return '\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n')}
 function download(data,name,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function fileData(file){return new Promise((resolve,reject)=>{const fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=reject;fr.readAsDataURL(file)})}
-async function admin(){let stop=()=>{},qrBlob=null,lastRecords=[],lastKey='',lastState=null;const editors=$('editors');const moneyBgmAdmin=installMoneyBgmAdmin({api});const music=installMusic({api,notice,refresh,startGame,el,btn});
+async function admin(){let stop=()=>{},qrBlob=null,lastRecords=[],lastKey='',lastState=null;const welcome=installWelcome(api);const editors=$('editors');const moneyBgmAdmin=installMoneyBgmAdmin({api});const music=installMusic({api,notice,refresh,startGame,el,btn});
   function editor(q={}){const box=el('div','','question-editor');const fields={};for(const [key,label,val] of [['prompt','题干',q.prompt||'看表情猜成语'],['emoji','表情（也可使用图片）',q.emoji||''],['answers','正确答案/同义词，每行一个',(q.answers||[]).join('\n')]]){box.append(el('label',label));const x=el(['options','answers'].includes(key)?'textarea':'input');x.value=val;if(x.tagName==='TEXTAREA')x.rows=3;box.append(x);fields[key]=x}const file=el('input');file.type='file';file.accept='image/png,image/jpeg,image/webp';box.append(el('label','图片（可选，≤800 KB）'),file,btn('移除此题',()=>box.remove(),'danger'));box.read=async()=>{const lines=s=>s.split('\n').map(x=>x.trim()).filter(Boolean);const v={prompt:fields.prompt.value,emoji:fields.emoji.value,options:[],answers:lines(fields.answers.value),prize:'婚礼礼品'};if(file.files[0]){if(file.files[0].size>800000)throw Error('图片超过 800 KB');v.image=await fileData(file.files[0])}return v};editors.append(box)}
   let live=null,switching=false;
   const tiles=[...document.querySelectorAll('.tile')];
@@ -198,6 +200,7 @@ async function admin(){let stop=()=>{},qrBlob=null,lastRecords=[],lastKey='',las
       a.target='_blank';a.rel='noopener';links.append(a);
     }
     await refresh();
+    welcome.load(aid,live.welcome);
     show('records');
     stop=loop(refresh,750);
     if(!local)await loadQR(false);
@@ -221,7 +224,7 @@ async function admin(){let stop=()=>{},qrBlob=null,lastRecords=[],lastKey='',las
   $('logout').onclick=async()=>{try{await api('/api/admin/session','DELETE',undefined,'')}catch{}stop();auth='';aid='';show('control',false);show('records',false);show('manage',false);show('loginSection',true);$('secret').value='';notice('已退出管理员登录')};
   try{await activateAdmin()}catch{auth='';show('loginSection',true)}
   $('clearWedding').onclick=async()=>{
-    if(!confirm('将永久清除本场全部宾客、游戏和中奖记录，并更换入场码。请确认已导出所需记录。继续吗？'))return;
+    if(!confirm('将永久清除本场欢迎页设置、婚纱照、宾客、游戏和中奖记录，并更换入场码。请确认已导出所需记录。继续吗？'))return;
     try{
       music.reset();
       await openWedding(await api('/api/admin/wedding','DELETE',{id:aid}));
@@ -369,7 +372,7 @@ async function play(){
   }
   try{
     const initial=await api(path(),'GET',undefined,'');
-    $('title').textContent=initial.name;document.title=initial.name+' · YU & LAO WEDDING GAMES';
+    renderHeading(initial);
   }catch(e){notice(e.message,true)}
 }
 const page=document.body.dataset.page;if(page==='admin')admin();else if(page==='screen')screen();else if(page==='play')play();

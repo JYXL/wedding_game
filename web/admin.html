@@ -8,6 +8,7 @@
     <section class="entrance">
       <div class="attendance"><small>本场婚礼</small><strong id="attendance">等待宾客入场</strong></div>
       <div class="row"><div id="links" class="row"></div>
+        <button id="welcomeToggle" type="button" aria-expanded="false" aria-controls="welcomeSetup" class="secondary">欢迎页设置</button>
         <button id="qr" class="secondary">入场码</button>
         <button id="logout" class="plain" type="button">退出登录</button>
       </div>
@@ -15,6 +16,41 @@
         <img id="qrImage" class="qr" alt="婚礼入场码">
         <p>全场共用，宾客只需扫码一次</p><button class="secondary" id="qrDownload" disabled>保存入场码</button>
       </div>
+    </section>
+    <section id="welcomeSetup" class="setup hidden">
+      <div class="row between">
+        <h2>婚礼欢迎页</h2>
+        <button type="button" id="welcomeClose" class="plain">收起设置 ↑</button>
+      </div>
+      <form id="welcomeForm">
+        <div class="welcome-fields">
+          <div class="grid">
+            <div><label for="groom">新郎姓名</label><input id="groom" maxlength="20" placeholder="新郎"></div>
+            <div><label for="bride">新娘姓名</label><input id="bride" maxlength="20" placeholder="新娘"></div>
+          </div>
+          <label for="weddingDate">婚礼日期</label><input id="weddingDate" type="date" max="9999-12-31">
+          <label for="greeting">欢迎语</label>
+          <textarea id="greeting" rows="2" maxlength="100" placeholder="今天，和我们一起庆祝"></textarea>
+          <label for="weddingPhoto">大屏背景 · 婚纱照</label>
+          <input id="weddingPhoto" type="file" accept="image/jpeg,image/png,image/webp">
+          <div class="row between"><small>推荐横版 JPG、PNG 或 WebP，最大 20 MiB</small>
+            <button type="button" id="removePhoto" class="plain hidden">移除照片</button>
+          </div>
+        </div>
+        <div class="welcome-sample">
+          <div class="invitation" id="welcomePreview">
+            <img class="portrait" alt="" hidden>
+            <div class="vows"><div class="calligraphy"></div><div class="couple"></div><div class="day"></div><div class="salute"></div></div>
+            <span class="qr-placeholder">入场码</span>
+          </div>
+          <small>大屏效果预览 · 照片仅用于欢迎页，游戏期间自动隐藏</small>
+        </div>
+        <div class="row welcome-submit">
+          <button id="welcomeSave">保存欢迎页</button>
+          <button type="button" class="secondary" id="welcomeUndo">撤销修改</button>
+          <span role="status" id="welcomeMessage"></span>
+        </div>
+      </form>
     </section>
     <nav class="tiles" aria-label="游戏设置">
       <button class="tile emoji" data-mode="emoji" aria-expanded="false" aria-controls="emojiSetup">
