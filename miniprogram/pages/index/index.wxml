@@ -32,7 +32,7 @@
       <view wx:else class="muted">{{round?'本次未中奖，感谢参与！':'活动已结束，本场未开奖'}}</view>
     </view>
     <block wx:else>
-    <view class="muted">第 {{state.number}} / {{state.total}} {{state.mode==='money'?'轮':'题'}}</view>
+    <view wx:if="{{state.mode!=='money' || state.phase!=='ACTIVE'}}" class="muted">第 {{state.number}} / {{state.total}} {{state.mode==='money'?'轮':'题'}}</view>
     <view wx:if="{{state.mode!=='money' || state.phase!=='ACTIVE'}}" class="panel center">
       <view class="tag">{{phaseLabel}}</view>
       <block wx:if="{{state.phase==='LOBBY' || state.phase==='WAITING'}}"><view class="title">准备好了吗？</view><view class="muted">请等待主持人发布题目</view></block>
@@ -47,8 +47,25 @@
       </block>
     </view>
     <block wx:if="{{state.mode==='money'}}">
-      <view wx:if="{{state.phase==='ACTIVE'}}" class="panel center"><view class="gold big">{{round.myScore * state.rules.denomination}} 喜币</view><view>{{countdown}} 秒 · {{round.myPosition ? '第 '+round.myPosition+' 名' : '努力冲榜'}}</view><view class="money-pad" bindtouchstart="moneyStart" catchtouchmove="moneyMove" bindtouchend="moneyEnd" bindtouchcancel="moneyCancel"><view class="money-note"><view>YU &amp; LAO</view><view class="big">{{state.rules.denomination}}</view><view>婚礼喜币 · 非货币</view></view><view class="money-arrow">↑ 快速向上滑动 ↑</view></view><view class="muted">服务器已确认 {{round.myScore}} 张</view><view wx:if="{{message}}" class="message {{messageError?'error-alert':'success-alert'}}">{{message}}</view></view>
+      <view wx:if="{{state.phase==='ACTIVE'}}" class="panel center money-board">
+        <view class="money-info">
+          <view class="muted">第 {{state.number}} / {{state.total}} 轮</view>
+          <view class="gold big">{{round.myScore * state.rules.denomination}} 喜币</view>
+          <view>{{countdown}} 秒 · {{round.myPosition ? '第 '+round.myPosition+' 名' : '努力冲榜'}}</view>
+          <view class="muted">服务器已确认 {{round.myScore}} 张</view>
+        </view>
+        <view class="money-pad" hover-class="money-held" hover-start-time="0" hover-stay-time="0"
+          bindtouchstart="moneyStart" catchtouchmove="moneyMove" bindtouchend="moneyEnd" bindtouchcancel="moneyCancel">
+          <view class="money-note">
+            <view>{{'YU & LAO'}}</view>
+            <view class="big">{{state.rules.denomination}}</view>
+            <view>婚礼喜币 · 非货币</view>
+          </view>
+          <view class="money-arrow">↑ 快速向上滑动 ↑</view>
+        </view>
+      </view>
       <view wx:elif="{{state.phase==='REVEALED'||state.phase==='FINISHED'}}" class="panel center">我的成绩：{{round.myScore * state.rules.denomination}} 喜币 · {{round.myPosition ? '第 '+round.myPosition+' 名' : '未上榜'}}</view>
+      <view wx:if="{{state.phase==='ACTIVE' && message}}" class="message {{messageError?'error-alert':'success-alert'}}">{{message}}</view>
     </block>
     <block wx:elif="{{state.phase==='ACTIVE'}}">
       <block wx:if="{{round.options.length}}"><button wx:for="{{round.options}}" wx:key="*this" class="option {{selected===item?'selected':''}}" data-option="{{item}}" bindtap="select" disabled="{{!canAnswer||busy}}">{{item}}</button></block>

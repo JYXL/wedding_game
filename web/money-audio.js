@@ -97,7 +97,10 @@ export function installMoneyPresentation({screen=false,hint=null,clock=createMon
   let enabled=true,unlocked=false,attempt=0,played='',lastRound='',lastPhase='',goRound='',isMoney=false,autoAttempted=false;
   function label(){hint?.classList.toggle('hidden',!isMoney||!enabled||unlocked)}
   async function tryUnlock(){const n=++attempt;try{const ok=await sound.unlock();if(n!==attempt||!enabled||!isMoney)return;unlocked=!!ok;label();if(unlocked)tick()}catch{if(n===attempt){unlocked=false;label()}}}
-  function tick(){const t=clock.read();if(!t){sound?.stop();return}const node=documentRef?.querySelector('[data-money-countdown]');if(node&&t.phase==='COUNTDOWN')node.textContent=t.cue||'GO!';const timer=documentRef?.querySelector('[data-money-clock]');if(timer&&t.phase==='ACTIVE')timer.textContent=Math.ceil(t.remaining/1000)+' 秒';
+  function tick(){const t=clock.read();if(!t){sound?.stop();return}const node=documentRef?.querySelector('[data-money-countdown]');if(node&&t.phase==='COUNTDOWN')node.textContent=t.cue||'GO!';const timer=documentRef?.querySelector('[data-money-clock]');if(timer&&t.phase==='ACTIVE'){
+      const label=Math.ceil(t.remaining/1000)+' 秒';
+      if(timer.textContent!==label)timer.textContent=label;
+    }
     if(!screen||!enabled||!unlocked||documentRef?.hidden)return;
     const same=t.id===lastRound,fromCountdown=same&&lastPhase==='COUNTDOWN';
     const active=t.phase==='ACTIVE'&&t.remaining>0;

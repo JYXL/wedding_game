@@ -17,9 +17,25 @@ Page({
   }catch(e){if(e.status===401){this.token='';this.setData({joined:false,message:'登录已失效，请重新入场'})}else this.setData({message:'网络异常，正在重连：'+e.message})}finally{this.polling=false;if(this.active&&this.token)this.timer=setTimeout(()=>this.poll(),600+Math.random()*300)}},
   updateMoneyClock(){const s=this.data.state;if(s?.mode!=='money')return;if(s.phase==='COUNTDOWN'){const left=this.moneyBegins-Date.now(),cue=left>3000?'READY':left>0?String(Math.ceil(left/1000)):'GO!';if(cue!==this.data.moneyCue)this.setData({moneyCue:cue})}else if(s.phase==='ACTIVE'){const n=Math.max(0,Math.ceil((this.moneyExpiry-Date.now())/1000));if(n!==this.data.countdown)this.setData({countdown:n})}},
   moneyStart(e){if(this.data.state?.mode!=='money'||this.data.state?.phase!=='ACTIVE'||Date.now()>=this.moneyExpiry||this.moneyGesture||e.touches.length!==1)return;const t=e.touches[0];this.moneyGesture={id:t.identifier,x:t.clientX,y:t.clientY};},
+  onResize(){this.moneyGesture=null},
   moneyMove(){},
   moneyCancel(){this.moneyGesture=null;},
-  moneyEnd(e){const g=this.moneyGesture;this.moneyGesture=null;if(!g||Date.now()>=this.moneyExpiry||this.data.state?.phase!=='ACTIVE')return;const t=e.changedTouches.find(t=>t.identifier===g.id);if(!t||g.y-t.clientY<25||Math.abs(g.x-t.clientX)>Math.max(80,(g.y-t.clientY)*1.5)||this.moneyQueue>=40)return;this.moneyQueue++;if(this.data.state?.moneyAudio?.enabled!==false)try{this.cashAudio.stop();this.cashAudio.play()}catch{}this.setData({moneyPulse:(this.data.moneyPulse||0)+1});},
+  moneyEnd(e){
+    const g=this.moneyGesture;
+    if(!g||Date.now()>=this.moneyExpiry||this.data.state?.phase!=='ACTIVE')return;
+    const t=e.changedTouches.find(t=>t.identifier===g.id);
+    if(!t)return;
+    this.moneyGesture=null;
+    const dy=g.y-t.clientY;
+    if(dy<25||Math.abs(g.x-t.clientX)>Math.max(80,dy*1.5)||this.moneyQueue>=40)return;
+    this.moneyQueue++;
+    if(this.data.state.moneyAudio?.enabled!==false)try{this.cashAudio.stop();this.cashAudio.play()}catch{}
+    this.animate?.('.money-note',[
+      {translateY:-6,opacity:1},
+      {translateY:-14,opacity:.45},
+      {translateY:0,opacity:1}
+    ],150);
+  },
   async flushMoney(){const s=this.data.state;if(!this.active||!this.token||this.moneyBusy||s?.mode!=='money'||s.phase!=='ACTIVE'||Date.now()>=this.moneyExpiry||(!this.moneyQueue&&!this.moneyPending))return;const epoch=this.moneyEpoch;if(!this.moneyPending){const count=Math.min(20,this.moneyQueue);this.moneyQueue-=count;this.moneyPending={roundId:s.round.id,requestId:unique(),count}}this.moneyBusy=true;try{const v=await request(`/api/activity/${this.data.aid}/swipe`,'POST',this.moneyPending,this.token);if(epoch!==this.moneyEpoch)return;this.moneyPending=null;if(v.result==='CLOSED'){this.moneyQueue=0;return}this.setData({'round.myScore':Math.max(this.data.round?.myScore||0,v.score),'message':v.accepted===0?'滑动过快，请稍候':'','messageError':v.accepted===0});}catch(e){if(epoch===this.moneyEpoch)this.setData({message:'计分同步中，请保持网络连接',messageError:true})}finally{this.moneyBusy=false}},
   select(e){this.setData({selected:e.currentTarget.dataset.option})},typeAnswer(e){this.setData({answer:e.detail.value})},
   async submit(){if(this.data.busy||!this.data.canAnswer)return;const {round,selected,answer,aid}=this.data;const value=round.options.length?selected:answer.trim();if(!value){this.setData({message:'请先选择或填写答案',messageError:true});return}if(!this.pending||this.pending.answer!==value||this.pending.roundId!==round.id)this.pending={roundId:round.id,requestId:unique(),answer:value};this.setData({busy:true});try{const v=await request(`/api/activity/${aid}/answer`,'POST',this.pending,this.token);this.pending=null;if(this.roundId!==round.id)return;this.setData({message:v.result==='WINNER'?`恭喜！本题第 ${v.rank} 名，获得婚礼礼品，下一题仍可抢答`:results[v.result]||v.result,messageError:!['WINNER','ALREADY_WON','CORRECT'].includes(v.result),...(v.result==='WRONG'?{answer:'',selected:''}:{})});if(v.result==='WINNER')wx.vibrateShort({type:'medium',fail:()=>{}});clearTimeout(this.timer);await this.poll()}catch(e){this.setData({message:'提交失败，可重试同一答案：'+e.message,messageError:true})}finally{this.setData({busy:false})}},

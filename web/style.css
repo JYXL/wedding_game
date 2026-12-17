@@ -141,14 +141,71 @@ div.emoji{font-size:clamp(40px,10vw,115px);text-align:center;white-space:pre-wra
 
 #musicForm audio{display:block;width:100%;margin:12px 0} #musicForm button{margin:10px 0} #songList .question-editor button{margin:4px} #musicLive audio{display:none}
 
-.money-play{text-align:center;padding:12px 0}.money-score{font-size:clamp(2rem,7vw,3.5rem);color:var(--purple);font-weight:800}.money-pad{touch-action:none;user-select:none;-webkit-user-select:none;position:relative;overflow:hidden;display:grid;place-items:center;min-height:220px;padding:24px 12px 48px;background:radial-gradient(ellipse,#803447,#321a31);border:1px solid #ba8050;border-radius:22px}.money-note{pointer-events:none;width:min(90%,320px);aspect-ratio:1.85;display:flex;flex-direction:column;justify-content:center;align-items:center;color:#ffe7a3;background:repeating-linear-gradient(45deg,#922c49 0 12px,#a13750 12px 24px);border:5px double #e8c278;border-radius:12px;box-shadow:0 6px #60253b,0 12px #c18b57,0 18px #60253b}.money-note strong{font-size:clamp(2rem,10vw,4rem);line-height:1}.money-note span{font-size:.85rem;letter-spacing:.1em}.money-arrow{position:absolute;bottom:8px;color:#ffe7a3;font-weight:700}.money-fly{animation:money-fly .19s ease-out}@keyframes money-fly{0%{transform:translateY(0);opacity:1}60%{transform:translateY(-45%);opacity:.3}61%{transform:translateY(8%);opacity:.65}100%{transform:translateY(0);opacity:1}}.money-clock{color:var(--purple);font-size:clamp(2rem,6vw,4rem);font-weight:bold}.money-leaders{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;text-align:left}.money-leader{display:grid;grid-template-columns:1fr auto;gap:5px;padding:8px 12px;background:#f0ebfc;border-radius:10px;font-size:clamp(.9rem,1.7vw,1.5rem)}.money-leader progress{grid-column:1/-1;width:100%;height:18px;accent-color:var(--purple)}.screen .money-leaders{grid-template-columns:repeat(2,minmax(0,1fr))}.screen .money-leader{padding:10px}.money-leader span{overflow-wrap:anywhere}@media(prefers-reduced-motion:reduce){.money-fly{animation:none}}
+.money-clock{color:var(--purple);font-size:clamp(2rem,6vw,4rem);font-weight:bold}.money-leaders{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;text-align:left}.money-leader{display:grid;grid-template-columns:1fr auto;gap:5px;padding:8px 12px;background:#f0ebfc;border-radius:10px;font-size:clamp(.9rem,1.7vw,1.5rem)}.money-leader progress{grid-column:1/-1;width:100%;height:18px;accent-color:var(--purple)}.screen .money-leaders{grid-template-columns:repeat(2,minmax(0,1fr))}.screen .money-leader{padding:10px}.money-leader span{overflow-wrap:anywhere}
 
 .money-leaders{grid-template-columns:repeat(auto-fit,minmax(110px,1fr));align-items:end}.money-leader{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0}.money-stack{display:block;width:100%;max-width:130px;height:auto}.money-leader span:last-child{color:var(--purple);font-weight:700}.screen .money-leaders{grid-template-columns:repeat(5,minmax(0,1fr))}@media(min-width:1300px){.screen .money-leaders{grid-template-columns:repeat(10,minmax(0,1fr))}}@media(max-width:650px){.screen .money-leaders{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* V1.7: money-only countdown and viewport-sized swipe surface. */
 .money-countdown{font-size:clamp(4rem,19vw,14rem);font-weight:900;color:var(--purple);line-height:1.15;letter-spacing:.04em;text-shadow:0 0 24px #bc83db22;margin:12px 0}.screen .money-countdown{font-size:clamp(8rem,22vw,18rem)}
-.play.money-active main{padding:8px 12px 24px}.play.money-active #title{font-size:24px;margin:4px 0}.play.money-active #playTag{font-size:10px}.play.money-active #notice:not(.err){display:none}.play.money-active #stats{font-size:13px;margin:4px 0}.play.money-active #roundView{padding:5px 10px;margin:4px 0}.play.money-active #roundView .money-clock{font-size:24px}.play.money-active .money-play{padding:0}.play.money-active .money-score{font-size:clamp(24px,7vw,40px);line-height:1.2}.play.money-active .money-play>p{margin:4px 0;font-size:13px}.play.money-active .money-pad{height:60vh;height:60dvh;min-height:0;padding:12px 8px 34px}.play.money-active .money-note{width:96%;max-width:none;max-height:85%;aspect-ratio:1.55}.play.money-active .money-note strong{font-size:clamp(3rem,16vw,6rem)}.play.money-active .money-arrow{bottom:10px}
+/* 手机端数钞票 */
+.play.money-active {
+  --screen-height:100vh;
+  --pad-height:min(calc(var(--screen-height) * .6), calc(var(--screen-height) - 192px));
+  -webkit-text-size-adjust:100%;
+}
+@supports (height:1dvh) {
+  .play.money-active {--screen-height:100dvh}
+}
+.play.money-active main {padding:8px 12px 24px}
+.play.money-active #title {font-size:24px;margin:4px 0}
+.play.money-active #playTag {font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.play.money-active #notice:not(.err) {display:none}
+.play.money-active #stats,.play.money-active .money-play>p {font-size:13px;margin:4px 0}
+.play.money-active #roundView {padding:5px 10px;margin:4px 0}
+.play.money-active .money-clock {font-size:24px;font-variant-numeric:tabular-nums}
+.money-score {font-size:clamp(24px,7vw,36px);font-weight:800;color:var(--purple);line-height:1.2}
+.money-pad {
+  height:var(--pad-height);padding:10px 12px 52px;position:relative;
+  display:grid;place-items:center;grid-template:100% / 100%;
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  background:radial-gradient(ellipse,#803447,#321a31);border:1px solid #ba8050;border-radius:22px
+}
+.money-note,.money-next {
+  /* 票面宽高比 1.6，最多占内容高度的 78%，留出上滑行程和底部叠钞。 */
+  grid-area:1 / 1;width:min(100%, calc((var(--pad-height) - 64px) * 1.248), 460px);
+  aspect-ratio:1.6;container-type:inline-size;pointer-events:none;
+  display:flex;flex-direction:column;justify-content:center;align-items:center;
+  color:#ffe7a3;background:repeating-linear-gradient(45deg,#922c49 0 12px,#a13750 12px 24px);
+  border:5px double #e8c278;border-radius:12px;
+}
+.money-next {box-shadow:0 5px #60253b,0 10px #c18b57,0 15px #60253b}
+.money-note strong,.money-next strong {font-size:min(16vw,14vh);font-size:21cqw;line-height:1.1}
+.money-note span,.money-next span {font-size:12px;font-size:clamp(10px,4.2cqw,17px);letter-spacing:.1em}
+.money-note {will-change:transform,opacity}
+.money-arrow {position:absolute;bottom:10px;color:#ffe7a3;font-weight:700}
 
+@media (max-height:680px) {
+  .play.money-active #playTag {display:none}
+  .play.money-active #title {font-size:20px;margin:0}
+  .play.money-active #roundView {display:flex;align-items:center;justify-content:center;gap:12px;padding:0}
+  .play.money-active .money-score {font-size:24px}
+  .play.money-active .money-play>p {margin:2px 0}
+}
+@media (orientation:landscape) and (max-height:680px) {
+  .play.money-active main {max-width:960px;--pad-height:calc(var(--screen-height) - 24px)}
+  .play.money-active #title {display:none}
+  .play.money-active #game {
+    display:grid;grid-template-columns:32% minmax(0,1fr);column-gap:12px;
+    grid-template-rows:1fr auto auto auto 1fr
+  }
+  .play.money-active #answers,.play.money-active .money-play {display:contents}
+  .play.money-active #stats {align-self:end}
+  .play.money-active #roundView {display:block;padding:6px 0;margin:6px 0}
+  .play.money-active .money-score {font-size:clamp(17px,3.2vw,30px)}
+  .play.money-active .money-status {align-self:start}
+  .play.money-active .money-pad {grid-area:1 / 2 / 6}
+  .play.money-active #game>section,.play.money-active #answerFeedback {grid-column:1 / -1}
+}
 /* 随机抽奖 */
 #lotterySetup form{margin-top:12px}
 .gift-row{display:grid;grid-template-columns:minmax(0,1fr) 5.5em auto;align-items:end;gap:10px;margin:10px 0}
